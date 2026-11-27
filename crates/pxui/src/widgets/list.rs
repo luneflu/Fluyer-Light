@@ -15,7 +15,7 @@ pub struct ListView {
     pub pad_x: i32,
     pub pad_y: i32,
     pub gap: i32,
-    pub scroll: usize,
+    pub scroll: i32, // scroll offset in px
     pub selected: Option<usize>,
     /// Row of the track the player is on: reads raised, like the active row.
     pub playing: Option<usize>,
@@ -66,10 +66,10 @@ impl ListView {
         (area.w - 2 * self.pad_x).max(0)
     }
 
-    fn row(&self, i: usize, scroll: usize, area: Rect) -> Rect {
+    fn row(&self, i: usize, scroll: i32, area: Rect) -> Rect {
         Rect::new(
             self.inner_x(area),
-            area.y + self.pad_y + (i - scroll) as i32 * self.stride(),
+            area.y + self.pad_y + i as i32 * self.stride() - scroll,
             self.row_width(area),
             self.row_h(),
         )
@@ -78,7 +78,9 @@ impl ListView {
 
 impl View for ListView {
     fn render(&mut self, cv: &mut Canvas, ctx: &Ctx, area: Rect) {
-        for i in self.scroll..self.children.len() {
+        let stride = self.stride();
+        let first = (self.scroll / stride).max(0) as usize;
+        for i in first..self.children.len() {
             let r = self.row(i, self.scroll, area);
             if r.y >= area.y + area.h {
                 break;
@@ -106,12 +108,12 @@ impl View for ListView {
         if at.0 < self.inner_x(area) || at.0 >= self.inner_x(area) + self.row_width(area) {
             return None;
         }
-        let dy = at.1 - area.y - self.pad_y;
+        let dy = at.1 - area.y - self.pad_y + self.scroll;
         if dy < 0 {
             return None;
         }
         let stride = self.stride();
-        let i = self.scroll + (dy / stride) as usize;
+        let i = (dy / stride) as usize;
         if i >= self.children.len() || dy % stride >= self.row_h() {
             return None;
         }

@@ -6,8 +6,9 @@ use crate::core::player::Player;
 pub struct Model {
     pub tracks: Vec<String>,
     pub selected: Option<usize>, // list cursor
-    pub scroll: usize,           // first visible row
-    pub visible: usize,          // rows that fit; set from the layout on resize
+    pub offset: i32,             // scroll offset in pixels
+    viewport: i32,               // list height in pixels
+    stride: i32,                 // row height + gap
     pub player: Player,
 }
 
@@ -17,7 +18,7 @@ pub enum Action {
     Select(usize),
     Step(i32), // prev/next relative to the playing track
     Move(i32),     // move the list cursor only
-    Scroll(i32),   // wheel rows: positive scrolls down
+    Scroll(i32),   // wheel pixels: positive scrolls down
     Toggle,    // play/pause
     Play,      // start the selected track
     Seek(f64), // 0..1
@@ -37,36 +38,39 @@ pub enum Changed {
 impl Model {
     pub fn new(tracks: Vec<String>) -> Self {
         let selected = if tracks.is_empty() { None } else { Some(0) };
-        Self { tracks, selected, scroll: 0, visible: 1, player: Player::new() }
+        Self { tracks, selected, offset: 0, viewport: 1, stride: 1, player: Player::new() }
     }
 
     pub fn len(&self) -> usize {
         self.tracks.len()
     }
 
-    /// How many rows fit right now. Clamps the scroll when the window changes.
-    pub fn set_visible(&mut self, visible: usize) {
-        self.visible = visible.max(1);
-        self.clamp_scroll();
+    /// Window changed: new viewport height (px) and row stride (px).
+    pub fn set_viewport(&mut self, viewport: i32, stride: i32) {
+        self.viewport = viewport.max(1);
+        self.stride = stride.max(1);
+        self.clamp_offset();
     }
 
-    pub fn max_scroll(&self) -> usize {
-        self.len().saturating_sub(self.visible)
+    pub fn max_offset(&self) -> i32 {
+        (self.len() as i32 * self.stride - self.viewport).max(0)
     }
 
-    fn clamp_scroll(&mut self) {
-        self.scroll = self.scroll.min(self.max_scroll());
+    fn clamp_offset(&mut self) {
+        self.offset = self.offset.clamp(0, self.max_offset());
     }
 
-    /// Keep the cursor on screen after it moves.
+    /// Keep the cursor fully on screen after it moves (cursor still row-based).
     fn reveal(&mut self) {
         let Some(i) = self.selected else { return };
-        if i < self.scroll {
-            self.scroll = i;
-        } else if i >= self.scroll + self.visible {
-            self.scroll = i + 1 - self.visible;
+        let top = i as i32 * self.stride;
+        let bottom = top + self.stride;
+        if top < self.offset {
+            self.offset = top;
+        } else if bottom > self.offset + self.viewport {
+            self.offset = bottom - self.viewport;
         }
-        self.clamp_scroll();
+        self.clamp_offset();
     }
 
     pub fn current_path(&self) -> Option<&String> {
@@ -90,10 +94,9 @@ impl Model {
                 }
             }
             Action::Scroll(d) => {
-                let before = self.scroll;
-                let next = self.scroll as i32 + d;
-                self.scroll = next.clamp(0, self.max_scroll() as i32) as usize;
-                if self.scroll == before {
+                let before = self.offset;
+                self.offset = (self.offset + d).clamp(0, self.max_offset());
+                if self.offset == before {
                     Changed::Nothing
                 } else {
                     Changed::Full

@@ -121,9 +121,10 @@ pub fn build(labels: &[&str]) -> Ui {
     }
 }
 
-/// Rows that fit a window area: the list's height is derived, never passed in.
-pub fn visible_rows(ui: &Ui, area: Rect) -> usize {
-    ui.list.visible(areas(area).list.h)
+/// List viewport height and row stride (px): the only list metrics the model
+/// needs for pixel scrolling.
+pub fn list_metrics(ui: &Ui, area: Rect) -> (i32, i32) {
+    (areas(area).list.h, ui.list.stride())
 }
 
 /// Topmost node claiming a design-space point. App maps the `Hit` id to an action.
@@ -155,7 +156,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
     let r = areas(area);
     c.clear(CANVAS_BACKGROUND);
 
-    ui.list.scroll = model.scroll;
+    ui.list.scroll = model.offset;
     ui.list.selected = model.selected;
     ui.list.playing = model.player.current;
     ui.list.render(c, ctx, r.list);

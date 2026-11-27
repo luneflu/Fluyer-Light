@@ -36,7 +36,7 @@ pub struct App {
     w: i32,
     h: i32,
     inset: i32,
-    wheel_accum: f64, // fractional rows not yet scrolled
+    wheel_accum: f64, // sub-pixel scroll not yet applied
 }
 
 impl App {
@@ -75,7 +75,8 @@ impl App {
     }
 
     fn remap(&mut self) {
-        self.model.set_visible(view::visible_rows(&self.ui, self.area()));
+        let (h, stride) = view::list_metrics(&self.ui, self.area());
+        self.model.set_viewport(h, stride);
     }
 
     /// Map a hit-token id to a core action, flipping the pressed button.
@@ -113,13 +114,13 @@ impl App {
                 _ => return Outcome::Idle,
             },
             Event::Wheel { rows, pixels } => {
-                // Wheel notches are coarse; a trackpad sends pixels. Accumulate
-                // so one notch is a fraction of a row instead of a whole one.
+                // Pixel scroll: a trackpad sends px directly, a wheel notch is a
+                // third of a row. Accumulate so sub-pixel deltas are not lost.
                 const WHEEL_LINES_PER_ROW: f64 = 3.0;
                 let step = if pixels {
-                    rows / self.ui.list.stride().max(1) as f64
+                    rows
                 } else {
-                    rows / WHEEL_LINES_PER_ROW
+                    rows * self.ui.list.stride().max(1) as f64 / WHEEL_LINES_PER_ROW
                 };
                 self.wheel_accum += step;
                 let whole = self.wheel_accum.trunc();

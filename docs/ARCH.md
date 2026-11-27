@@ -17,7 +17,7 @@ Rules, grep-checkable:
 - `core` must not contain `crate::ui` or `winit`.
 - `ui` must not contain `crate::platform` or `crate::app`.
 - `crates/*` must not contain `crate::core` or `crate::app`.
-- List scroll is still derived from `Model::selected`/`scroll`; only transient UI
+- List scroll is a pixel offset in `Model::offset`; `Model::reveal` snaps it per row when the cursor moves; only transient UI
   state (button `down`) lives in the tree. Core stays pure.
 - Colours and sizes only in `crates/pxui/src/theme.rs`.
 - Design px vs device px: canvas is design px everywhere; only the presenter maps points.
