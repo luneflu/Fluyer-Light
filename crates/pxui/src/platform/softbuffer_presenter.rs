@@ -18,6 +18,9 @@ pub struct Presenter {
 }
 
 impl Presenter {
+    /// Single scratch buffer persists across frames for partial dirty-rect updates.
+    pub const PERSISTENT: bool = true;
+
     pub fn attach(window: &Rc<Window>, size: PhysicalSize<u32>) -> Option<Self> {
         let surface = softbuffer::Context::new(window.clone())
             .and_then(|ctx| softbuffer::Surface::new(&ctx, window.clone()))

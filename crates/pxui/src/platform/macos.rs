@@ -21,6 +21,8 @@ extern "C" {
 
 pub struct Presenter {
     size: (i32, i32),
+    /// Window points per backing-store px, for mapping cursor positions.
+    scale: f64,
 }
 
 fn ns_view(window: &Window) -> Option<*mut c_void> {
@@ -43,13 +45,16 @@ fn design(window: &Window, size: PhysicalSize<u32>) -> (i32, i32) {
 }
 
 impl Presenter {
+    /// Double-buffered IOSurface: partial draws leave the other buffer stale.
+    pub const PERSISTENT: bool = false;
+
     pub fn attach(window: &Rc<Window>, size: PhysicalSize<u32>) -> Option<Self> {
         let view = ns_view(window)?;
         let (w, h) = design(window, size);
         if unsafe { flp_attach(view, w as c_int, h as c_int) } == 0 {
             return None;
         }
-        Some(Self { size: (w, h) })
+        Some(Self { size: (w, h), scale: window.scale_factor() })
     }
 
     pub fn size(&self) -> (i32, i32) {
@@ -57,6 +62,7 @@ impl Presenter {
     }
 
     pub fn resize(&mut self, window: &Window, size: PhysicalSize<u32>) {
+        self.scale = window.scale_factor();
         let (w, h) = design(window, size);
         if (w, h) == self.size {
             return;
@@ -66,9 +72,9 @@ impl Presenter {
         }
     }
 
-    /// Cursor in design px: points, divided by the buffer scale.
+    /// Cursor in design px: backing-store px -> points -> design px.
     pub fn cursor(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
-        let s = crate::theme::SCALE as f64;
+        let s = if self.scale > 0.0 { self.scale } else { 1.0 } * crate::theme::SCALE as f64;
         ((p.x / s) as i32, (p.y / s) as i32)
     }
 

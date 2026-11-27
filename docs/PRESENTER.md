@@ -3,6 +3,7 @@
 `platform/mod.rs` cfg-selects one backend; only this module knows winit.
 
 ```rust
+Presenter::PERSISTENT -> bool                             // true if back buffer keeps prior frame
 Presenter::attach(&Rc<Window>, PhysicalSize<u32>) -> Option<Self>
 presenter.size() -> (i32, i32)                        // design px
 presenter.resize(&Window, PhysicalSize<u32>)          // mapping inside the backend
@@ -13,7 +14,7 @@ platform::reexec_nano_off()
 
 ## macOS (`macos.rs` + `present.m`)
 - One `BGRA` IOSurface (int `0x42475241`) at design px as the NSView layer `contents`; compositor nearest-upscales by `theme::SCALE`. Buffer = `w*h*4`, not backing store `w*h*16`.
-- `contentsScale 1.0`, `kCAGravityTopLeft`, nearest min/mag, `setContentsChanged` inside a disabled-actions transaction.
+- `contentsScale 1.0`, `kCAGravityResize`, nearest min/mag, `setContentsChanged` inside a disabled-actions transaction.
 - Canvas in points: `Canvas::with_stride(px, w, h, flp_stride())`.
 - Built by `crates/pxui/build.rs` with `clang -O2 -fobjc-arc`; links `Cocoa, QuartzCore, IOSurface` + `objc` as a lib (framework `objc` does not exist).
 

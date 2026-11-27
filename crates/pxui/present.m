@@ -34,7 +34,7 @@ static CALayer *make_layer(IOSurfaceRef s) {
   l.contents = (__bridge id)s;
   l.opaque = YES;
   l.contentsScale = 1.0;              /* 1 design px per point */
-  l.contentsGravity = kCAGravityTopLeft; /* 1:1 crop of the cap-sized surface */
+  l.contentsGravity = kCAGravityResize; /* nearest-upscale design surface to fill view bounds */
   l.magnificationFilter = kCAFilterNearest;
   l.minificationFilter = kCAFilterNearest;
   return l;

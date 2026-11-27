@@ -40,10 +40,14 @@ impl Shell {
         self.presenter.draw(|c| self.app.draw(c));
     }
 
-    /// Seek strip only. The presenter's scratch buffer keeps the last frame, so
-    /// a progress tick costs one small rect, not a full repaint.
+    /// Seek strip only when the presenter keeps a single persistent buffer;
+    /// double-buffered presenters repaint the whole frame to avoid stale flips.
     fn present_progress(&mut self) {
-        self.presenter.draw(|c| self.app.draw_progress(c));
+        if Presenter::PERSISTENT {
+            self.presenter.draw(|c| self.app.draw_progress(c));
+        } else {
+            self.present();
+        }
     }
 
     fn dispatch(&mut self, ev: Event) {
