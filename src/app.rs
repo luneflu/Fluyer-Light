@@ -98,7 +98,6 @@ impl App {
                 Action::Step(1)
             }
             view::ID_SEEK => Action::Seek(view::seek_frac(self.area(), x)),
-            view::ID_INPUT => return Action::Tick, // focus only; nothing to play
             n if n >= view::ROW_BASE && n < view::ROW_BASE + self.model.len() as u64 => {
                 Action::Select((n - view::ROW_BASE) as usize)
             }
@@ -198,6 +197,10 @@ impl App {
                 Some(Hit(id)) => {
                     // Focus follows the click: only the search field keeps it.
                     self.ui.input.set_focused(id == view::ID_INPUT);
+                    if id == view::ID_INPUT {
+                        // Paint the ring + caret on this very click.
+                        return Outcome::Redraw;
+                    }
                     self.dispatch(id, x)
                 }
                 None => {

@@ -9,6 +9,7 @@ c.w(), c.h(), c.clear(color), c.fill(rect, color)
 c.blit_masked(src, sw, sh, (x,y), scale)         // 0xAARRGGBB, 0 = skip, integer scale
 c.blit_masked_tint(src, sw, sh, (x,y), scale, fg)  // mask blit in one colour
 c.blit_9_ramped(src, sw, sh, cap, (x,y), w, h, scale, table)  // 3x3 slice, band repeat
+c.set_clip(rect), c.clip()                       // drawing + marks clipped
 c.mark(rect), c.mark_all(), c.take_dirty()
 magnify_rect(dst, dw, dh, src, sw, sh, scale, dirty)  // presenter upscale
 ```
@@ -38,7 +39,7 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 - `input.rs Input { id, text, placeholder, focused }` — single-line search field: `LIST_RAMP` well inset by `INPUT_MARGIN`, placeholder `INPUT_PLACEHOLDER`, typed ink `INPUT_TEXT`, focus ring + block cursor in `INPUT_BORDER_FOCUS`, solid on the first focused frame then blinking 0.35 s (no start delay). `hit` = whole slot; the app owns key mapping and filtering.
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
-- `list.rs ListView { children: Vec<Box<dyn View>>, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — `scroll` is a pixel offset (`row_y = area.y + pad_y + i*stride - scroll`), `pad_y` insets the list top (and bottom capacity)/hit test, `row_h = ink + 2*pad_y`; positions/clips/scrolls child rows, answers a visible row `i` with `Hit(id_base+i)`. Per-row state: inactive = `LIST_RAMP` flat + `LIST_TEXT` ink, playing = `PLAYING_RAMP` flat + `ACCENT` ink, active = `ACTIVE_RAMP` raised + `FOREGROUND` ink. Ink goes through `View::set_fg`, so the list tints children without knowing their type.
+- `list.rs ListView { children, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — sets `Canvas::set_clip(area)` around its rows, so pixel-scrolled rows never paint into the search field or the bar; `row_y = area.y + pad_y + i*stride - scroll`; hit test adds `scroll` back and applies `pad_x`.
 - `art.rs` — `BOX_CAP = 5`, `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`. `art::icons::{PREV,PLAY,NEXT}` re-export the baked icon masks as `Sprite`, so the binary never names a generated module or an icon size.
 - `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `PLAYING_RAMP` flat plate, `ACCENT` fill on `inner()` (rect inset by `BOX_INSET`, clamped for thin bars). `progress_px` and `frac_at` both use `inner()`, so drawn fill and click agree.
 

@@ -78,6 +78,9 @@ impl ListView {
 
 impl View for ListView {
     fn render(&mut self, cv: &mut Canvas, ctx: &Ctx, area: Rect) {
+        // Rows scrolled past the top must not paint into the search field.
+        let prev = cv.clip();
+        cv.set_clip(area);
         let stride = self.stride();
         let first = (self.scroll / stride).max(0) as usize;
         for i in first..self.children.len() {
@@ -103,6 +106,7 @@ impl View for ListView {
                 child.render(cv, ctx, r);
             }
         }
+        cv.set_clip(prev);
     }
 
     fn hit(&self, at: (i32, i32), area: Rect) -> Option<Hit> {

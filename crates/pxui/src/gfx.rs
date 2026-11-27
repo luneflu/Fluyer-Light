@@ -91,18 +91,20 @@ pub struct Canvas<'a> {
     stride: i32,       // pixels per row in the backing store (>= w)
     px: &'a mut [u32], // stride * h, row-major
     dirty: Rect,
+    /// Drawing is clipped to this rect (window bounds by default).
+    clip: Rect,
 }
 
 impl<'a> Canvas<'a> {
     /// `px` must hold at least `w * h` pixels; the window buffer always does.
     pub fn new(px: &'a mut [u32], w: i32, h: i32) -> Self {
-        Self { w, h, stride: w, px, dirty: Rect::default() }
+        Self { w, h, stride: w, px, dirty: Rect::default(), clip: Rect::new(0, 0, w, h) }
     }
 
     /// Backing store with row padding (IOSurface, whose rows are cap-width).
     /// SAFETY: `px` must cover `stride * h` pixels for the canvas lifetime.
     pub unsafe fn with_stride(px: &'a mut [u32], w: i32, h: i32, stride: i32) -> Self {
-        Self { w, h, stride: stride.max(w), px, dirty: Rect::default() }
+        Self { w, h, stride: stride.max(w), px, dirty: Rect::default(), clip: Rect::new(0, 0, w, h) }
     }
 
     pub fn w(&self) -> i32 {
@@ -115,7 +117,7 @@ impl<'a> Canvas<'a> {
 
     #[allow(dead_code)] // for partial redraws; app.draw currently marks all
     pub fn mark(&mut self, r: Rect) {
-        self.dirty = self.dirty.union(self.clip(r));
+        self.dirty = self.dirty.union(self.clip_rect(r));
     }
 
     pub fn mark_all(&mut self) {
@@ -126,11 +128,23 @@ impl<'a> Canvas<'a> {
         std::mem::take(&mut self.dirty)
     }
 
-    fn clip(&self, r: Rect) -> Rect {
-        let x0 = r.x.max(0);
-        let y0 = r.y.max(0);
-        let x1 = (r.x + r.w).min(self.w);
-        let y1 = (r.y + r.h).min(self.h);
+    /// Current clip rect.
+    pub fn clip(&self) -> Rect {
+        self.clip
+    }
+
+    /// Restrict drawing (and marks) to `r` until changed. Containers use it so
+    /// scrolled children never paint outside their box.
+    pub fn set_clip(&mut self, r: Rect) {
+        self.clip = self.clip_rect(r);
+    }
+
+    /// `r` intersected with the window and the active clip rect.
+    fn clip_rect(&self, r: Rect) -> Rect {
+        let x0 = r.x.max(self.clip.x).max(0);
+        let y0 = r.y.max(self.clip.y).max(0);
+        let x1 = (r.x + r.w).min(self.clip.x + self.clip.w).min(self.w);
+        let y1 = (r.y + r.h).min(self.clip.y + self.clip.h).min(self.h);
         Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
     }
 
@@ -145,7 +159,7 @@ impl<'a> Canvas<'a> {
         if color == 0 {
             return;
         }
-        let r = self.clip(r);
+        let r = self.clip_rect(r);
         if r.w == 0 || r.h == 0 {
             return;
         }
@@ -250,7 +264,8 @@ impl<'a> Canvas<'a> {
                     continue;
                 }
                 let (dx, dy) = (at.0 + xs, at.1 + ys);
-                if dx < 0 || dx >= self.w || dy < 0 || dy >= self.h {
+                let c = self.clip;
+                if dx < c.x || dx >= c.x + c.w || dy < c.y || dy >= c.y + c.h {
                     continue;
                 }
                 self.row(dy)[dx as usize] = map(px);
