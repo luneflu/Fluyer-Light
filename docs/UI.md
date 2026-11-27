@@ -53,7 +53,7 @@ layout::column(area, &tracks, gap, pad, &mut out)
 `avail = main - 2*pad - gap*(n-1)`; `remain = avail - Σfixed`; `Flex(w)` gets `remain*w/Σweight`, the last flex child absorbs the integer remainder (no 1 px seams). `remain <= 0` → flex gets 0 (fixed wins). Cross axis = area `- 2*pad`, so `pad` insets both axes: a padded `row` of buttons is shorter than its area, pass pad 0 when the parent already insets.
 
 ## Composition (app side, `src/ui/`)
-- `app.rs` maps `Changed::Progress` to `Outcome::Progress` -> `draw_progress`, so a playing tick repaints only the seek strip (canvas dirty rect drives the presenter magnify).
+- `app.rs` maps `Changed::Progress` to `Outcome::Progress`, which draws only the seek strip. Backends that keep the design frame (`presenter.partial_ok()`, macOS) present that strip; softbuffer rescales the whole frame anyway.
 - `view.rs` owns the retained `Ui` tree and declares the flex tree in three consts: `SCREEN` (list `Flex(1)` + bar `Fixed(BAR_HEIGHT)`), `BAR` (seek + transport row), `TRANSPORT` (name `Flex(1)` + three square buttons). `areas(area) -> Rects { list, bar, seek, name, buttons }` is the only place rects exist, and `hit`/`render`/`seek_frac` all call it — no rect maths in the binary, no stored rects.
 - `build(&labels)` once; `visible_rows(&Ui, area)` derives the list capacity; `render(&mut Ui, &Model, area, &mut Canvas, &Ctx)` projects model state each frame (`playing`/`selected` rows raised; track name on a flat plate inset by `BAR_GAP`); `render_progress` repaints only the seek strip.
 - `app.rs` keeps just the window box (`w`, `h`, `inset`) and builds `area = Rect::new(0, inset, w, h - inset)` on demand.

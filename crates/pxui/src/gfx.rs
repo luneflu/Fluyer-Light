@@ -415,3 +415,54 @@ pub fn magnify_rect(
         }
     }
 }
+
+/// In-place nearest upscale: `src` lives in the top-left `sw x sh` of the same
+/// buffer (`stride` = buffer row width), and is expanded to `scale`x over the
+/// whole buffer. Walks backwards so a source pixel is always read before the
+/// write for a later one lands on it. No second buffer.
+pub fn magnify_inplace(
+    px: &mut [u32],
+    stride: i32,
+    dw: i32,
+    dh: i32,
+    sw: i32,
+    sh: i32,
+    scale: i32,
+    dirty: Rect,
+) {
+    let s = scale.max(1);
+    if sw <= 0 || sh <= 0 || s == 1 {
+        return;
+    }
+    let x0 = dirty.x.max(0);
+    let y0 = dirty.y.max(0);
+    let x1 = (dirty.x + dirty.w).min(sw).min(dw / s);
+    let y1 = (dirty.y + dirty.h).min(sh).min(dh / s);
+    let mut sy = y1 - 1;
+    while sy >= y0 {
+        let mut sx = x1 - 1;
+        while sx >= x0 {
+            let c = px[(sy * stride + sx) as usize];
+            let mut dy = 0;
+            while dy < s {
+                let y = sy * s + dy;
+                if y >= dh {
+                    break;
+                }
+                let row = (y * stride) as usize;
+                let mut dx = 0;
+                while dx < s {
+                    let x = sx * s + dx;
+                    if x >= stride {
+                        break;
+                    }
+                    px[row + x as usize] = c;
+                    dx += 1;
+                }
+                dy += 1;
+            }
+            sx -= 1;
+        }
+        sy -= 1;
+    }
+}

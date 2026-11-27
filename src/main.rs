@@ -49,7 +49,13 @@ impl Shell {
         match self.app.handle(ev) {
             Outcome::Quit => std::process::exit(0),
             Outcome::Redraw => self.present(),
-            Outcome::Progress => self.present_progress(),
+            Outcome::Progress => {
+                if self.presenter.partial_ok() {
+                    self.present_progress();
+                } else {
+                    self.present();
+                }
+            }
             Outcome::Idle => {}
         }
     }
