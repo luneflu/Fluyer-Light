@@ -160,7 +160,6 @@ impl App {
                     return Outcome::Redraw;
                 }
                 match key {
-                    Key::Escape => Action::Quit,
                     Key::Q if mods.cmd => Action::Quit,
                     Key::Up => Action::Move(-1),
                     Key::Down => Action::Move(1),
