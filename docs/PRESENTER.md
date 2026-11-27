@@ -16,7 +16,7 @@ platform::reexec_nano_off()
 ## macOS (`macos.rs` + `present.m`)
 - One `BGRA` IOSurface (int `0x42475241`) at design px as the NSView layer `contents`; compositor nearest-upscales by `theme::SCALE`. Buffer = `w*h*4`, not backing store `w*h*16`.
 - `contentsScale 1.0`, `kCAGravityResize`, nearest min/mag, `setContentsChanged` inside a disabled-actions transaction.
-- Canvas in points: `Canvas::with_stride(px, w, h, flp_stride())`.
+- Persistent design-px `scratch: Vec<u32>` so `draw_progress` paints only the seek strip before copying to the locked IOSurface (`PERSISTENT = true`).
 - Built by `crates/pxui/build.rs` with `clang -O2 -fobjc-arc`; links `Cocoa, QuartzCore, IOSurface` + `objc` as a lib (framework `objc` does not exist).
 
 ## Windows/Linux (`softbuffer_presenter.rs`)

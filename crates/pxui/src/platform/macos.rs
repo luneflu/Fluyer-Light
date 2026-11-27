@@ -23,6 +23,8 @@ pub struct Presenter {
     size: (i32, i32),
     /// Window points per backing-store px, for mapping cursor positions.
     scale: f64,
+    /// Persistent design-px frame so partial draws (seek tick) keep the rest.
+    scratch: Vec<u32>,
 }
 
 fn ns_view(window: &Window) -> Option<*mut c_void> {
@@ -45,8 +47,8 @@ fn design(window: &Window, size: PhysicalSize<u32>) -> (i32, i32) {
 }
 
 impl Presenter {
-    /// Double-buffered IOSurface: partial draws leave the other buffer stale.
-    pub const PERSISTENT: bool = false;
+    /// Scratch buffer persists across frames so `draw_progress` paints only the seek strip.
+    pub const PERSISTENT: bool = true;
 
     pub fn attach(window: &Rc<Window>, size: PhysicalSize<u32>) -> Option<Self> {
         let view = ns_view(window)?;
@@ -54,7 +56,11 @@ impl Presenter {
         if unsafe { flp_attach(view, w as c_int, h as c_int) } == 0 {
             return None;
         }
-        Some(Self { size: (w, h), scale: window.scale_factor() })
+        Some(Self {
+            size: (w, h),
+            scale: window.scale_factor(),
+            scratch: vec![0; (w * h) as usize],
+        })
     }
 
     pub fn size(&self) -> (i32, i32) {
@@ -69,6 +75,7 @@ impl Presenter {
         }
         if unsafe { flp_resize(w as c_int, h as c_int) } != 0 {
             self.size = (w, h);
+            self.scratch.resize((w * h) as usize, 0);
         }
     }
 
@@ -83,9 +90,17 @@ impl Presenter {
         v / s
     }
 
-    /// Hand the caller the back buffer, then flip it to the screen.
+    /// Render into the persistent design-px scratch buffer, then copy to the
+    /// locked IOSurface back buffer and flip.
     pub fn draw(&mut self, f: impl FnOnce(&mut Canvas)) {
         let (w, h) = self.size;
+        if w <= 0 || h <= 0 {
+            return;
+        }
+        {
+            let mut c = Canvas::new(&mut self.scratch, w, h);
+            f(&mut c);
+        }
         // SAFETY: the presenter owns a surface of at least stride * h px while alive.
         unsafe {
             let stride = flp_stride() as usize;
@@ -93,9 +108,17 @@ impl Presenter {
             if base.is_null() || stride == 0 {
                 return;
             }
-            let px = std::slice::from_raw_parts_mut(base, stride * h as usize);
-            let mut c = Canvas::with_stride(px, w, h, stride as i32);
-            f(&mut c);
+            let wu = w as usize;
+            let hu = h as usize;
+            let px = std::slice::from_raw_parts_mut(base, stride * hu);
+            if stride == wu {
+                px[..wu * hu].copy_from_slice(&self.scratch[..wu * hu]);
+            } else {
+                for y in 0..hu {
+                    px[y * stride..y * stride + wu]
+                        .copy_from_slice(&self.scratch[y * wu..(y + 1) * wu]);
+                }
+            }
             flp_flush();
         }
     }
