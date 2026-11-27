@@ -26,3 +26,15 @@ pub fn draw_flat(c: &mut Canvas, r: Rect, table: &[Color; 256]) {
 pub fn draw_raised(c: &mut Canvas, r: Rect, table: &[Color; 256]) {
     draw(c, &boxes::RAISED, boxes::RAISED_W, boxes::RAISED_H, r, table);
 }
+
+/// Transport icons as `Sprite`s: the binary never names a generated module or
+/// hardcodes an icon size.
+pub mod icons {
+    use crate::icons as baked;
+    use crate::widgets::image::Sprite;
+
+    pub const PREV: Sprite =
+        Sprite { px: &baked::PREVIOUS, w: baked::PREVIOUS_W, h: baked::PREVIOUS_H };
+    pub const PLAY: Sprite = Sprite { px: &baked::PLAY, w: baked::PLAY_W, h: baked::PLAY_H };
+    pub const NEXT: Sprite = Sprite { px: &baked::NEXT, w: baked::NEXT_W, h: baked::NEXT_H };
+}

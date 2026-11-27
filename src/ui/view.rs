@@ -39,9 +39,10 @@ const TRANSPORT: [Track; 4] = [
     Track::Fixed(TRANSPORT_SIZE),
 ];
 
-/// Baked icon mask -> tinted Image.
-fn icon(px: &'static [u32], w: i32, h: i32) -> Image {
-    Image::new(Sprite { px, w, h }, FOREGROUND, 1)
+/// Transport icon tinted with the foreground colour. Baked sprite comes from
+/// pxui, so the binary never names a generated module or an icon size.
+fn icon(sprite: Sprite) -> Image {
+    Image::new(sprite, FOREGROUND, 1)
 }
 
 /// Every rect the frame needs, computed from the window area alone.
@@ -114,9 +115,9 @@ pub fn build(labels: &[&str]) -> Ui {
     Ui {
         list,
         track,
-        prev: Button::new(ID_PREV, Some(icon(&fluyer_pxui::icons::PREVIOUS, 8, 8))),
-        play: Button::new(ID_PLAY, Some(icon(&fluyer_pxui::icons::PLAY, 8, 8))),
-        next: Button::new(ID_NEXT, Some(icon(&fluyer_pxui::icons::NEXT, 8, 8))),
+        prev: Button::new(ID_PREV, Some(icon(art::icons::PREV))),
+        play: Button::new(ID_PLAY, Some(icon(art::icons::PLAY))),
+        next: Button::new(ID_NEXT, Some(icon(art::icons::NEXT))),
         seek: SeekBar { rect: Rect::default(), pos: 0.0, len: 0.0, id: ID_SEEK },
     }
 }

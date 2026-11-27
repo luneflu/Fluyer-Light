@@ -3,7 +3,6 @@
 // Naming: colours are spelled out (CANVAS_BACKGROUND, not BG), lengths carry
 // their unit word (SEEK_HEIGHT, BAR_PADDING). SCALE is the presenter upscale.
 
-use crate::boxes;
 use crate::gfx::{ramp, rgb, Color};
 
 /// Canvas clear colour, painted behind every widget.
@@ -68,7 +67,8 @@ pub const BAR_PADDING: i32 = 4;
 pub const BAR_GAP: i32 = 4;
 pub const SEEK_HEIGHT: i32 = 6;
 /// Transport button box side: one box plate, 1 art px = 1 design px.
-pub const TRANSPORT_SIZE: i32 = boxes::FLAT_W;
+pub const BOX_PX: i32 = 16;
+pub const TRANSPORT_SIZE: i32 = BOX_PX;
 pub const BAR_HEIGHT: i32 = BAR_PADDING + SEEK_HEIGHT + BAR_GAP + TRANSPORT_SIZE + BAR_PADDING;
 
 pub const LIST_PADDING_X: i32 = 4;

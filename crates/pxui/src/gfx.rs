@@ -113,10 +113,6 @@ impl<'a> Canvas<'a> {
         self.h
     }
 
-    pub fn dirty(&self) -> Rect {
-        self.dirty
-    }
-
     #[allow(dead_code)] // for partial redraws; app.draw currently marks all
     pub fn mark(&mut self, r: Rect) {
         self.dirty = self.dirty.union(self.clip(r));
@@ -162,48 +158,6 @@ impl<'a> Canvas<'a> {
         self.fill(Rect::new(0, 0, self.w, self.h), color);
     }
 
-    /// Copy a same-format w*h image at (x, y), clipped.
-    #[allow(dead_code)]
-    pub fn blit(&mut self, src: &[u32], sw: i32, sh: i32, at: (i32, i32)) {
-        for sy in 0..sh {
-            let dy = at.1 + sy;
-            if dy < 0 || dy >= self.h {
-                continue;
-            }
-            let dst_x = at.0;
-            let sx0 = (-dst_x).max(0);
-            let sx1 = sw.min(self.w - dst_x);
-            if sx0 >= sx1 {
-                continue;
-            }
-            let s = &src[(sy * sw + sx0) as usize..(sy * sw + sx1) as usize];
-            let row_start = (dst_x + sx0) as usize;
-            self.row(dy)[row_start..row_start + s.len()].copy_from_slice(s);
-        }
-    }
-
-    /// 1-bit glyph blit: bit set -> fg, clear -> nothing (bg untouched).
-    #[allow(dead_code)]
-    pub fn blit_1bpp(&mut self, src: &[u8], sw: i32, sh: i32, at: (i32, i32), fg: Color) {
-        for sy in 0..sh {
-            let dy = at.1 + sy;
-            if dy < 0 || dy >= self.h {
-                continue;
-            }
-            let bits = &src[(sy * sw) as usize..(sy * sw + sw) as usize];
-            for sx in 0..sw {
-                if bits[sx as usize] == 0 {
-                    continue;
-                }
-                let dx = at.0 + sx;
-                if dx < 0 || dx >= self.w {
-                    continue;
-                }
-                self.row(dy)[dx as usize] = fg;
-            }
-        }
-    }
-
     /// Sprite blit with integer nearest upscale; 0 means transparent.
     pub fn blit_masked(&mut self, src: &[u32], sw: i32, sh: i32, at: (i32, i32), scale: i32) {
         let scale = scale.max(1);
@@ -239,23 +193,6 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// 3×3 slice of one sprite: `cap` source px per corner/edge stay fixed, the
-    /// middle band repeats, so the plank grows in both axes without stretching bevels.
-    #[allow(clippy::too_many_arguments)]
-    pub fn blit_9(
-        &mut self,
-        src: &[u32],
-        sw: i32,
-        sh: i32,
-        cap: i32,
-        at: (i32, i32),
-        w: i32,
-        h: i32,
-        scale: i32,
-    ) {
-        self.blit_9_map(src, sw, sh, cap, at, w, h, scale, |p| p);
-    }
-
     /// 9-slice of a grayscale sprite, recoloured through `table` (see `ramp`).
     #[allow(clippy::too_many_arguments)]
     pub fn blit_9_ramped(
@@ -273,7 +210,7 @@ impl<'a> Canvas<'a> {
         self.blit_9_map(src, sw, sh, cap, at, w, h, scale, |p| table[grey_level(p)]);
     }
 
-    /// 9-slice with a per-pixel colour map: plain `blit_9` is `|p| p`.
+    /// 9-slice with a per-pixel colour map.
     #[allow(clippy::too_many_arguments)]
     fn blit_9_map<F: Fn(Color) -> Color>(
         &mut self,
@@ -320,54 +257,6 @@ impl<'a> Canvas<'a> {
             }
         }
     }
-
-    /// Horizontal 3-slice: fixed left/right tiles, middle tile repeated to fill `w`.
-    /// Tiles are `tw`x`th` each, drawn at `scale`; 0 means transparent.
-    #[allow(clippy::too_many_arguments)]
-    pub fn blit_sliced(
-        &mut self,
-        left: &[u32],
-        mid: &[u32],
-        right: &[u32],
-        tw: i32,
-        th: i32,
-        at: (i32, i32),
-        w: i32,
-        scale: i32,
-    ) {
-        let scale = scale.max(1);
-        let cap = (tw * scale).min(w / 2);
-        for sy in 0..th {
-            for xs in 0..w {
-                let (tile, sx) = if xs < cap {
-                    (left, xs / scale)
-                } else if xs >= w - cap {
-                    (right, (xs - (w - cap)) / scale)
-                } else {
-                    (mid, ((xs - cap) / scale) % tw)
-                };
-                let px = tile[(sy * tw + sx.min(tw - 1)) as usize];
-                if px == 0 {
-                    continue;
-                }
-                for dy in 0..scale {
-                    let dx = at.0 + xs;
-                    let dy = at.1 + sy * scale + dy;
-                    if dx < 0 || dx >= self.w || dy < 0 || dy >= self.h {
-                        continue;
-                    }
-                    self.row(dy)[dx as usize] = px;
-                }
-            }
-        }
-    }
-}
-
-/// Nearest-neighbour upscale of a whole frame: `src` is design px, `dst` is the
-/// presented buffer. Source coords are clamped so a size that does not divide
-/// evenly leaves no unpainted stripe. Zero allocation.
-pub fn magnify(dst: &mut [u32], dw: i32, dh: i32, src: &[u32], sw: i32, sh: i32, scale: i32) {
-    magnify_rect(dst, dw, dh, src, sw, sh, scale, Rect::new(0, 0, sw, sh));
 }
 
 /// Magnify only `dirty` (design px) into the presented buffer. Lets a seek tick

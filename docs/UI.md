@@ -6,16 +6,13 @@ RGB 0x00RRGGBB, Color = u32; rgb(r,g,b), grey(v)
 Rect::new(x,y,w,h) / contains(x,y) / union(o)
 Canvas::new(&mut [u32], w, h) / with_stride(px, w, h, stride)   // unsafe, padded rows
 c.w(), c.h(), c.clear(color), c.fill(rect, color)
-c.blit(src, sw, sh, (x,y))                       // opaque, no scale
-c.blit_1bpp(src, sw, sh, (x,y), fg)              // 1bpp mask + flat colour
 c.blit_masked(src, sw, sh, (x,y), scale)         // 0xAARRGGBB, 0 = skip, integer scale
 c.blit_masked_tint(src, sw, sh, (x,y), scale, fg)  // mask blit in one colour
-c.blit_sliced(left, mid, right, tw, th, (x,y), w, scale)  // 3 horizontal tiles
-c.blit_9(src, sw, sh, cap, (x,y), w, h, scale)   // 3x3 slice, band repeat
-c.blit_9_ramped(..., &LIST_RAMP)                 // same, grey -> palette colour
-c.mark(rect), c.mark_all(), c.dirty(), c.take_dirty()
+c.blit_9_ramped(src, sw, sh, cap, (x,y), w, h, scale, table)  // 3x3 slice, band repeat
+c.mark(rect), c.mark_all(), c.take_dirty()
+magnify_rect(dst, dw, dh, src, sw, sh, scale, dirty)  // presenter upscale
 ```
-`blit_9`: corners/edges (`cap` source px, scaled) stay 1:1; the middle band repeats — never stretch (stretching smears bevels, repeating a flat row seams).
+`blit_9_ramped`: corners/edges (`cap` source px, scaled) stay 1:1; the middle band repeats — never stretch (stretching smears bevels, repeating a flat row seams).
 `ramp(stops, colors) -> [Color; 256]` is a `const fn`: greyscale art keeps its shading but takes the palette. `grey_level(px)` is the index.
 
 ## Theme (`pxui/src/theme.rs`) — only place with colours/sizes
@@ -25,7 +22,7 @@ RAMPS grey -> colour, dark -> light, stops [0,40,110,180,255]
   LIST_RAMP    B48048 B48048 DBB083 E8C196 F7D0A7   // flat rows
   ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   // raised: buttons + active row
   PLAYING_RAMP 271105 271105 41200E 502813 5F3119   // now-playing plate + seek trough
-SCALE 2 (buffer upscale, applied by the presenter)  BAR_PAD 4  BAR_GAP 4
+SCALE 2 (buffer upscale, applied by the presenter)  BOX_PX 16  BAR_PAD 4  BAR_GAP 4
 SEEK_H 4  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
 LIST_PAD_X 4  LIST_PAD_Y 4  LIST_GAP 4
 ```
@@ -40,7 +37,7 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
 - `list.rs ListView { children: Vec<Box<dyn View>>, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — `scroll` is a pixel offset (`row_y = area.y + pad_y + i*stride - scroll`), `pad_y` insets the list top (and bottom capacity)/hit test, `row_h = ink + 2*pad_y`; positions/clips/scrolls child rows, answers a visible row `i` with `Hit(id_base+i)`. Per-row state: inactive = `LIST_RAMP` flat + `LIST_TEXT` ink, playing = `PLAYING_RAMP` flat + `ACCENT` ink, active = `ACTIVE_RAMP` raised + `FOREGROUND` ink. Ink goes through `View::set_fg`, so the list tints children without knowing their type.
-- `art.rs` — `BOX_CAP = 5`, `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`.
+- `art.rs` — `BOX_CAP = 5`, `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`. `art::icons::{PREV,PLAY,NEXT}` re-export the baked icon masks as `Sprite`, so the binary never names a generated module or an icon size.
 - `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `PLAYING_RAMP` flat plate, `ACCENT` fill on `inner()` (rect inset by `BOX_INSET`, clamped for thin bars). `progress_px` and `frac_at` both use `inner()`, so drawn fill and click agree.
 
 ## Composition (app side, `src/ui/`)
