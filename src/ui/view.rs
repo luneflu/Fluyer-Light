@@ -10,11 +10,12 @@ use fluyer_pxui::font;
 use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
-    ACCENT, ART_SCALE, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
-    COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_PALETTE, COVER_SATURATION, COVER_SIZE_DEN,
-    COVER_SIZE_NUM, FOREGROUND, INPUT_BORDER_FOCUS, INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER,
-    LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP,
-    LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
+    ACCENT, ART_SCALE, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
+    CANVAS_BACKGROUND_BOTTOM, COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_PALETTE,
+    COVER_SATURATION, COVER_SIZE_DEN, COVER_SIZE_NUM, FOREGROUND, INPUT_BORDER_FOCUS,
+    INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP,
+    LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
+    TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -219,7 +220,7 @@ pub fn seek_frac(area: Rect, x: i32) -> f64 {
 /// Project model into the tree and draw everything.
 pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx) {
     let r = areas(area);
-    c.clear(CANVAS_BACKGROUND);
+    c.clear_dither(CANVAS_BACKGROUND, CANVAS_BACKGROUND_BOTTOM);
 
     if ui.lyrics_open {
         let mut stage = [Rect::default(); 2];
@@ -244,8 +245,6 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
             });
         }
     }
-
-    c.fill(r.bar, BAR_BACKGROUND);
 
     // Now playing on a flat plate, always present: idle shows a placeholder so
     // the bar layout never shifts.

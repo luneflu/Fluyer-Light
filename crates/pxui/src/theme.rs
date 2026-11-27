@@ -9,8 +9,9 @@ use crate::gfx::{ramp, rgb, Color};
 
 // -------------------------------------------------------------------- palette
 
-/// Canvas clear colour, painted behind every widget.
+/// Canvas clear colour, painted behind every widget (top -> bottom Bayer dither).
 pub const CANVAS_BACKGROUND: Color = rgb(0xF5, 0xD6, 0xB3);
+pub const CANVAS_BACKGROUND_BOTTOM: Color = rgb(0xED, 0xCC, 0xA8);
 /// Icons and the active row's text.
 pub const FOREGROUND: Color = rgb(0xF5, 0xD6, 0xB3);
 /// Control bar strip: same as the canvas, the bar reads as plates on it.

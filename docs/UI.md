@@ -5,7 +5,7 @@
 RGB 0x00RRGGBB, Color = u32; rgb(r,g,b), grey(v)
 Rect::new(x,y,w,h) / contains(x,y) / union(o)
 Canvas::new(&mut [u32], w, h) / with_stride(px, w, h, stride)   // unsafe, padded rows
-c.w(), c.h(), c.clear(color), c.fill(rect, color)
+c.w(), c.h(), c.clear(color), c.clear_dither(top, bot), c.fill(rect, color)
 c.blit_masked(src, sw, sh, (x,y), scale)         // 0xAARRGGBB, 0 = skip, integer scale
 c.blit_masked_tint(src, sw, sh, (x,y), scale, fg)  // mask blit in one colour
 c.blit_9_ramped(src, sw, sh, cap, (x,y), w, h, scale, table)  // 3x3 slice, band repeat

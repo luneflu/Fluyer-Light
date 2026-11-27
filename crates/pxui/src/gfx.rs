@@ -178,6 +178,29 @@ impl<'a> Canvas<'a> {
         self.fill(Rect::new(0, 0, self.w, self.h), color);
     }
 
+    /// 4x4 Bayer-dithered vertical gradient between `top` and `bot`.
+    pub fn clear_dither(&mut self, top: Color, bot: Color) {
+        if self.w <= 0 || self.h <= 0 {
+            return;
+        }
+        const BAYER: [[u8; 4]; 4] = [
+            [0, 8, 2, 10],
+            [12, 4, 14, 6],
+            [3, 11, 1, 9],
+            [15, 7, 13, 5],
+        ];
+        let h = self.h;
+        let w = self.w as usize;
+        for y in 0..h {
+            let t = (y * 16) / h.max(1);
+            let b_row = &BAYER[(y as usize) & 3];
+            let row = self.row(y);
+            for (x, px) in row[..w].iter_mut().enumerate() {
+                *px = if t > b_row[x & 3] as i32 { bot } else { top };
+            }
+        }
+    }
+
     /// Sprite blit with integer nearest upscale; 0 means transparent.
     pub fn blit_masked(&mut self, src: &[u32], sw: i32, sh: i32, at: (i32, i32), scale: i32) {
         let scale = scale.max(1);
