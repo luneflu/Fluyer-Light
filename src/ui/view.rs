@@ -2,14 +2,15 @@
 // computes it), owns the retained widgets, and routes pointer hits.
 // Never calls the OS or audio.
 
+use crate::core::library;
 use crate::core::model::Model;
 use fluyer_pxui::font;
-use fluyer_pxui::gfx::{Canvas, Rect};
+use fluyer_pxui::gfx::{ramp, rgb, Canvas, Color, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
     ACCENT, ART_SCALE, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
-    FOREGROUND, INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y,
-    LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
+    FLAT_STOPS, FOREGROUND, INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X,
+    LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -99,6 +100,8 @@ pub struct Ui {
     pub play: Button,
     pub next: Button,
     pub seek: SeekBar,
+    /// Cached `(path, (ramp, fg))` for the playing track's cover art palette.
+    art_palette: Option<(String, Option<([Color; 256], Color)>)>,
 }
 
 impl Ui {
@@ -129,6 +132,7 @@ pub fn build() -> Ui {
         play: Button::new(ID_PLAY, Some(icon(art::icons::PLAY))),
         next: Button::new(ID_NEXT, Some(icon(art::icons::NEXT))),
         seek: SeekBar { rect: Rect::default(), pos: 0.0, len: 0.0, id: ID_SEEK },
+        art_palette: None,
     }
 }
 
@@ -191,9 +195,26 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
     c.fill(r.bar, BAR_BACKGROUND);
 
     // Now playing on a flat plate, always present: idle shows a placeholder so
-    // the bar layout never shifts.
-    art::draw_flat(c, r.name, &PLAYING_RAMP);
-    ui.track.fg = ACCENT;
+    // the bar layout never shifts. When playing, derive plate + text palette
+    // from cover art (cached per track path).
+    let cur_path = model.player.current.and_then(|i| model.library.path(i));
+    if let Some(p) = cur_path {
+        if ui.art_palette.as_ref().map(|(k, _)| k.as_str()) != Some(p) {
+            let pal = library::cover_colors(p).map(|(bg, fg)| (cover_ramp(bg), rgb(fg[0], fg[1], fg[2])));
+            ui.art_palette = Some((p.to_string(), pal));
+        }
+    } else {
+        ui.art_palette = None;
+    }
+    let (plate_ramp, text_fg) = ui
+        .art_palette
+        .as_ref()
+        .and_then(|(_, pal)| pal.as_ref())
+        .map(|(r, fg)| (r, *fg))
+        .unwrap_or((&PLAYING_RAMP, ACCENT));
+
+    art::draw_flat(c, r.name, plate_ramp);
+    ui.track.fg = text_fg;
     let inner = Rect::new(
         r.name.x + BAR_GAP,
         r.name.y,
@@ -222,6 +243,22 @@ pub fn render_progress(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
     (ui.seek.pos, ui.seek.len) = model.player.progress();
     let ctx = Ctx::default();
     ui.seek.render(c, &ctx, r.seek);
+}
+
+fn cover_ramp(bg: [u8; 3]) -> [Color; 256] {
+    let scale = |f: f32| {
+        rgb(
+            (bg[0] as f32 * f).clamp(0.0, 255.0) as u8,
+            (bg[1] as f32 * f).clamp(0.0, 255.0) as u8,
+            (bg[2] as f32 * f).clamp(0.0, 255.0) as u8,
+        )
+    };
+    let hi = rgb(
+        (bg[0] as f32 + (255.0 - bg[0] as f32) * 0.2).min(255.0) as u8,
+        (bg[1] as f32 + (255.0 - bg[1] as f32) * 0.2).min(255.0) as u8,
+        (bg[2] as f32 + (255.0 - bg[2] as f32) * 0.2).min(255.0) as u8,
+    );
+    ramp(FLAT_STOPS, [scale(0.5), scale(0.5), scale(0.8), rgb(bg[0], bg[1], bg[2]), hi])
 }
 
 fn draw_center_status(c: &mut Canvas, area: Rect, msg: &str) {

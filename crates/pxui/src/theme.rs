@@ -34,7 +34,7 @@ pub const INPUT_CURSOR: Color = INPUT_BORDER_FOCUS;
 // Colours run dark -> light, one per stop. flat.png has no black, so its 0 stop
 // is unused there (repeat the darkest colour).
 
-const FLAT_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
+pub const FLAT_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
 const RAISED_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
 
 /// Inactive list row plate: 271105 -> F7D0A7 family.

@@ -117,7 +117,8 @@ void flp_flush(void) {
   if (!g_layer) return;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  g_layer.frame = g_view.layer.bounds;
+  CALayer *sup = g_layer.superlayer;
+  if (sup) g_layer.frame = sup.bounds;
   g_layer.contents = (__bridge id)s;
   [g_layer setContentsChanged];
   [CATransaction commit];
