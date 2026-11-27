@@ -8,8 +8,8 @@ use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
     ACCENT, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND, FOREGROUND,
-    ICON_SCALE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT,
-    TEXT_SCALE, TRANSPORT_SIZE,
+    LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SCALE, SEEK_HEIGHT,
+    TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -41,7 +41,7 @@ const TRANSPORT: [Track; 4] = [
 
 /// Baked icon mask -> tinted Image.
 fn icon(px: &'static [u32], w: i32, h: i32) -> Image {
-    Image::new(Sprite { px, w, h }, FOREGROUND, ICON_SCALE)
+    Image::new(Sprite { px, w, h }, FOREGROUND, SCALE)
 }
 
 /// Every rect the frame needs, computed from the window area alone.
@@ -108,7 +108,7 @@ pub fn build(labels: &[&str]) -> Ui {
 
     let mut track = Text::new("");
     track.wood = false;
-    track.scale = TEXT_SCALE;
+    track.scale = SCALE;
     track.fg = ACCENT;
 
     Ui {
@@ -172,7 +172,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
             (r.name.w - 2 * BAR_GAP).max(0),
             r.name.h,
         );
-        ui.track.set(&fit(library::label(path), inner.w, TEXT_SCALE));
+        ui.track.set(&fit(library::label(path), inner.w, SCALE));
         ui.track.render(c, ctx, inner);
     }
 

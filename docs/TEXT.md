@@ -7,9 +7,9 @@ cargo run -p fluyer-pxui --release --example gen_font -- <size>
 ```
 Default `48`. Only `size` 16/32/48 are antialiasing-free (1/2/3 mask px strokes).
 
-## Current bake: size 48, SCALE 1
+## Current bake: size 48, SCALE 2
 - `SIZE 48, ASCENT 36, DESCENT 9, LINE_HEIGHT 45`.
-- One mask px = 6 device px = 1 art px (`ART 3` × retina 2), so text and sprites share a grid.
+- One `theme::SCALE` multiplies every baked px (atlas, box sprites, icon masks): `SIZE 48` at `SCALE 2` = a 96 px line box. Proportions come from asset pixel sizes — shrinking text means re-baking the atlas, not adding a second scale.
 - Shading, rule order: outside the mask → `#C17748` on the empty pixel directly under ink (outer silhouette only) → else nothing; ink with no ink above or left → `#502205` (wall); else `#6B3411` (groove floor).
 - Silhouette identical to the mask; no outline, no blur, no dither — carving reads as debossed into the plank. One style only, no variants.
 
@@ -17,5 +17,5 @@ Default `48`. Only `size` 16/32/48 are antialiasing-free (1/2/3 mask px strokes)
 
 ## Traps
 - `std::env!("CARGO_MANIFEST_DIR")` paths: assets are `../../assets`, output is `./src`.
-- `font_atlas::SIZE` must drive every metric (`SCALE`/`LINE_HEIGHT`/`NAME_H`); a hardcoded em halves the layout.
+- `font_atlas::SIZE` must drive every metric (`LINE_HEIGHT`/`TRANSPORT_SIZE`); a hardcoded em halves the layout.
 - 2 mask px strokes (em 32) leave no interior: wall eats the whole stroke. Needs 3 px (em 48) for a real floor.

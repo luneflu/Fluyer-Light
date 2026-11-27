@@ -60,18 +60,15 @@ pub const PLAYING_RAMP: [Color; 256] = ramp(
     ],
 );
 
-/// Font atlas px -> device px. Text em = `font_atlas::SIZE * TEXT_SCALE`.
-pub const TEXT_SCALE: i32 = 1;
-/// Sprite art px -> device px (box plates 16 px).
-pub const SPRITE_SCALE: i32 = 3;
-/// Icon art px -> device px (8 px icon masks).
-pub const ICON_SCALE: i32 = 4;
+/// Baked art px -> device px. One factor for text, sprites and icons; the
+/// atlas/sprite pixel sizes set the actual proportions.
+pub const SCALE: i32 = 2;
 
 pub const BAR_PADDING: i32 = 8;
 pub const BAR_GAP: i32 = 8;
-pub const SEEK_HEIGHT: i32 = 8 * TEXT_SCALE;
-/// Transport button box side: one box plate at `SPRITE_SCALE`.
-pub const TRANSPORT_SIZE: i32 = boxes::FLAT_W * SPRITE_SCALE;
+pub const SEEK_HEIGHT: i32 = 8 * SCALE;
+/// Transport button box side: one box plate at `SCALE`.
+pub const TRANSPORT_SIZE: i32 = boxes::FLAT_W * SCALE;
 pub const BAR_HEIGHT: i32 = BAR_PADDING + SEEK_HEIGHT + BAR_GAP + TRANSPORT_SIZE + BAR_PADDING;
 
 pub const LIST_PADDING_X: i32 = 24;

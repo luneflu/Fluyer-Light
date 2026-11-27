@@ -34,5 +34,5 @@ Bakers resolve `CARGO_MANIFEST_DIR/../../assets` and write into `crates/pxui/src
 ## Traps
 - Verify visuals with the user on macOS; scripted capture cannot see flicker.
 - Do not commit unless asked.
-- Changing `font_atlas::SIZE`/`SCALE`/`ART` silently breaks layout: derive metrics from the atlas, never hardcode em.
+- Changing `font_atlas::SIZE` or `theme::SCALE` silently breaks layout: derive metrics, never hardcode em. Text, sprites and icons share one `SCALE`.
 - `panic = "abort"`, `lto = "fat"`: full rebuilds are slow, keep changes batched.
