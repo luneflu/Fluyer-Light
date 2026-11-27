@@ -46,7 +46,7 @@ impl App {
             }
         };
         let model = Model::new(lib, loading);
-        let ui = view::build(&model.library, &model.view);
+        let ui = view::build();
         let mut app = Self { model, ui, w, h, inset: 0, wheel_accum: 0.0, scan_rx: None };
         if !app.model.player.init() {
             println!("audio: engine init failed");
@@ -76,7 +76,6 @@ impl App {
     pub fn set_folder(&mut self, folder: String) {
         self.ui.folder.down = false;
         self.model.begin_loading();
-        self.ui.sync(&self.model.library, &self.model.view, true);
         self.remap();
         self.spawn_scan(folder, None);
     }
@@ -93,7 +92,6 @@ impl App {
                 println!("{} audio files in {}", lib.len(), lib.folder());
                 self.scan_rx = None;
                 self.model.set_library(lib);
-                self.ui.sync(&self.model.library, &self.model.view, true);
                 self.remap();
                 true
             }
@@ -132,6 +130,7 @@ impl App {
     }
 
     fn remap(&mut self) {
+        self.ui.list.count = self.model.len();
         let (h, stride) = view::list_metrics(&self.ui, self.area());
         self.model
             .set_scroll_limit(self.model.len() as i32 * stride - h);
@@ -201,10 +200,9 @@ impl App {
         true
     }
 
-    /// Push the field text into the filter and rebuild rows if it changed.
+    /// Push the field text into the filter and remap scroll if it changed.
     fn apply_query(&mut self) {
         if self.model.set_query(&self.ui.input.text) {
-            self.ui.sync(&self.model.library, &self.model.view, false);
             self.remap();
         }
     }

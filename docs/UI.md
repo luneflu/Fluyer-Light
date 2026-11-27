@@ -46,7 +46,7 @@ is unused (repeat the darkest colour). Text and icons are flat tints (`Text::fg`
 - `input.rs Input { id, text, placeholder, focused }` — single-line search field: `LIST_RAMP` well filling its assigned area (outer `INPUT_MARGIN` owned by parent layout), placeholder `INPUT_PLACEHOLDER`, typed ink `INPUT_TEXT`, focus ring + block cursor in `INPUT_BORDER_FOCUS`, solid on the first focused frame then blinking 0.35 s (no start delay). `hit` = whole slot; the app owns key mapping and filtering.
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
-- `list.rs ListView { children, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — sets `Canvas::set_clip(area)` around its rows, so pixel-scrolled rows never paint into the search field or the bar; `row_y = area.y + pad_y + i*stride - scroll`; hit test adds `scroll` back and applies `pad_x`.
+- `list.rs ListView { count, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — virtualized: no retained row widgets; `render_with(cv, area, |i| &str)` clips to `area` and paints only visible rows (`first..count` breaking at `area.y + area.h`), reading labels on demand; `row_y = area.y + pad_y + i*stride - scroll`; `hit` checks `area.contains`, adds `scroll` back, and applies `pad_x`.
 - `art.rs` — `BOX_CAP` / `ART_SCALE` from theme; `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`. `art::icons::{FOLDER,PREV,PLAY,NEXT}` re-export the baked icon masks as `Sprite`, so the binary never names a generated module or an icon size.
 - `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `PLAYING_RAMP` flat plate, `ACCENT` fill on `inner()` (rect inset by `SEEK_INSET`, clamped for thin bars). `progress_px` and `frac_at` both use `inner()`, so drawn fill and click agree.
 
@@ -60,7 +60,7 @@ layout::column(area, &tracks, gap, pad, &mut out)
 
 ## Composition (app side, `src/ui/`)
 - `app.rs` maps `Changed::Progress` to `Outcome::Progress` -> `draw_progress`, so a playing tick repaints only the seek strip (canvas dirty rect drives the presenter magnify).
-- `Model::set_query(&str)` refilters into `Model::view` (track indices); list rows are rebuilt by `Ui::sync`. `player.current` stays a track index, so playback survives a query change.
+- `Model::set_query(&str)` refilters into `Model::view` (track indices); `ListView` is virtualized (`ui.list.count = model.len()`), so filter changes rebuild zero row widgets. `player.current` stays a track index, so playback survives a query change.
 - `Model::set_viewport(list_h, stride)` + `Action::Scroll(px)`: wheel moves the list by pixels, `Action::Move` still snaps per row via `reveal`. `view::list_metrics(ui, area)` feeds the viewport.
 - Now-playing plate is always drawn; before playback it shows `NOW_PLAYING_IDLE`.
 - Holding Up/Down repeats (shell forwards winit auto-repeat only for those two), so keyboard nav scrolls fast without the wheel.

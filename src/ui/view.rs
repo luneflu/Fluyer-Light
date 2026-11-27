@@ -2,7 +2,6 @@
 // computes it), owns the retained widgets, and routes pointer hits.
 // Never calls the OS or audio.
 
-use crate::core::library::Library;
 use crate::core::model::Model;
 use fluyer_pxui::font;
 use fluyer_pxui::gfx::{Canvas, Rect};
@@ -90,7 +89,7 @@ fn areas(area: Rect) -> Rects {
     }
 }
 
-/// The retained tree (a `Ui` is a Screen). Built once per library.
+/// The retained tree (a `Ui` is a Screen). Built once at startup.
 pub struct Ui {
     pub folder: Button,
     pub input: Input,
@@ -100,20 +99,9 @@ pub struct Ui {
     pub play: Button,
     pub next: Button,
     pub seek: SeekBar,
-    /// View indices the rows were built from, so `sync` skips no-op rebuilds.
-    rows: Vec<usize>,
 }
 
 impl Ui {
-    /// Rebuild the row widgets when the filter or library changes.
-    pub fn sync(&mut self, lib: &Library, view: &[usize], force: bool) {
-        if !force && self.rows == view {
-            return;
-        }
-        self.rows = view.to_vec();
-        self.list.set_children(rows(lib, view));
-    }
-
     fn button(&self, s: usize) -> &Button {
         match s {
             0 => &self.prev,
@@ -123,21 +111,9 @@ impl Ui {
     }
 }
 
-/// Rows are rebuilt from the model view, one `Text` per listed track.
-fn rows(lib: &Library, view: &[usize]) -> Vec<Box<dyn View>> {
-    view.iter()
-        .map(|&i| {
-            let mut t = Text::new(lib.label(i).unwrap_or(""));
-            t.wood = false; // plates carry the colour; ink is a flat tint
-            Box::new(t) as Box<dyn View>
-        })
-        .collect()
-}
-
-/// The retained tree (a `Ui` is a Screen). Built from the model view.
-pub fn build(lib: &Library, view: &[usize]) -> Ui {
-    let mut list = ListView::new(ROW_BASE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP);
-    list.set_children(rows(lib, view));
+/// The retained tree (a `Ui` is a Screen).
+pub fn build() -> Ui {
+    let list = ListView::new(ROW_BASE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP);
 
     let mut track = Text::new("");
     track.wood = false;
@@ -149,7 +125,6 @@ pub fn build(lib: &Library, view: &[usize]) -> Ui {
         input: Input::new(ID_INPUT, "Search..."),
         list,
         track,
-        rows: view.to_vec(),
         prev: Button::new(ID_PREV, Some(icon(art::icons::PREV))),
         play: Button::new(ID_PLAY, Some(icon(art::icons::PLAY))),
         next: Button::new(ID_NEXT, Some(icon(art::icons::NEXT))),
@@ -204,10 +179,13 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
         let msg = if model.query().is_empty() { "No tracks" } else { "No matching tracks" };
         draw_center_status(c, r.list, msg);
     } else {
+        ui.list.count = model.view.len();
         ui.list.scroll = model.offset;
         ui.list.selected = model.selected;
         ui.list.playing = model.playing_view();
-        ui.list.render(c, ctx, r.list);
+        ui.list.render_with(c, r.list, |i| {
+            model.track_index(i).and_then(|t| model.library.label(t)).unwrap_or("")
+        });
     }
 
     c.fill(r.bar, BAR_BACKGROUND);

@@ -1,15 +1,17 @@
-// list: a retained vertical list. The children are the row views (one per
-// track); the list positions, clips and scrolls them and answers hits with a
-// row id, so row hit-testing needs no marker widgets. Row plates + hit zones
-// live here: flat = playing row, raised = active row.
+// list: virtualized vertical list. Renders only the visible rows via a label
+// callback (zero retained row widgets, O(visible) per frame even for 100k+
+// tracks). Row plates + hit zones live here: flat = playing row, raised =
+// active row.
 
+use crate::font;
 use crate::gfx::{Canvas, Rect};
-use crate::theme::{ACCENT, ACTIVE_RAMP, FOREGROUND, LIST_RAMP, LIST_TEXT};
+use crate::theme::{ACCENT, ACTIVE_RAMP, FOREGROUND, LIST_RAMP, LIST_TEXT, PLAYING_RAMP, TEXT_SCALE};
 use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 
 pub struct ListView {
-    pub children: Vec<Box<dyn View>>,
+    /// Total virtual row count.
+    pub count: usize,
     /// A click on visible row `i` returns `Hit(id_base + i)`.
     pub id_base: u64,
     pub pad_x: i32,
@@ -24,7 +26,7 @@ pub struct ListView {
 impl ListView {
     pub fn new(id_base: u64, pad_x: i32, pad_y: i32, gap: i32) -> Self {
         Self {
-            children: Vec::new(),
+            count: 0,
             id_base,
             pad_x,
             pad_y,
@@ -35,18 +37,9 @@ impl ListView {
         }
     }
 
-    pub fn set_children(&mut self, children: Vec<Box<dyn View>>) {
-        self.children = children;
-    }
-
-    /// Row height, from the first row's measured height + vertical padding.
+    /// Fixed row height: one text line + vertical padding.
     pub fn row_h(&self) -> i32 {
-        let (_, h) = self
-            .children
-            .first()
-            .map(|c| c.measure(i32::MAX))
-            .unwrap_or((0, 0));
-        h + 2 * self.pad_y
+        font::LINE_HEIGHT * TEXT_SCALE + 2 * self.pad_y
     }
 
     pub fn stride(&self) -> i32 {
@@ -74,39 +67,47 @@ impl ListView {
             self.row_h(),
         )
     }
-}
 
-impl View for ListView {
-    fn render(&mut self, cv: &mut Canvas, ctx: &Ctx, area: Rect) {
+    /// Paint only the rows intersecting `area`, pulling each label on demand.
+    pub fn render_with<'a>(
+        &self,
+        cv: &mut Canvas,
+        area: Rect,
+        mut label: impl FnMut(usize) -> &'a str,
+    ) {
         // Rows scrolled past the top must not paint into the search field.
         let prev = cv.clip();
         cv.set_clip(area);
-        let stride = self.stride();
+        let stride = self.stride().max(1);
         let first = (self.scroll / stride).max(0) as usize;
-        for i in first..self.children.len() {
+        for i in first..self.count {
             let r = self.row(i, self.scroll, area);
             if r.y >= area.y + area.h {
                 break;
             }
-            // Every row sits on a flat plate; active reads raised, the playing
-            // row takes its own darker plate. Text follows the same states.
             art::draw_flat(cv, r, &LIST_RAMP);
             let fg = if self.selected == Some(i) {
                 art::draw_raised(cv, r, &ACTIVE_RAMP);
                 FOREGROUND
             } else if self.playing == Some(i) {
-                art::draw_flat(cv, r, &crate::theme::PLAYING_RAMP);
+                art::draw_flat(cv, r, &PLAYING_RAMP);
                 ACCENT
             } else {
                 LIST_TEXT
             };
-            if let Some(child) = self.children.get_mut(i) {
-                child.set_fg(fg);
-                child.set_max_width(r.w);
-                child.render(cv, ctx, r);
-            }
+            let shown = font::fit_text(label(i), r.w, TEXT_SCALE);
+            let ink = font::ink_bounds(&shown, TEXT_SCALE);
+            let tx = r.x + (r.w - ink.w) / 2 - ink.x;
+            let ty = r.y + (r.h - ink.h) / 2 - ink.y;
+            font::draw(cv, &shown, tx, ty, TEXT_SCALE, fg);
         }
         cv.set_clip(prev);
+    }
+}
+
+impl View for ListView {
+    fn render(&mut self, cv: &mut Canvas, _ctx: &Ctx, area: Rect) {
+        self.render_with(cv, area, |_| "");
     }
 
     fn hit(&self, at: (i32, i32), area: Rect) -> Option<Hit> {
@@ -122,13 +123,13 @@ impl View for ListView {
         }
         let stride = self.stride();
         let i = (dy / stride) as usize;
-        if i >= self.children.len() || dy % stride >= self.row_h() {
+        if i >= self.count || dy % stride >= self.row_h() {
             return None;
         }
         Some(Hit(self.id_base + i as u64))
     }
 
     fn measure(&self, _max_w: i32) -> (i32, i32) {
-        (0, self.children.len() as i32 * self.stride())
+        (0, self.count as i32 * self.stride())
     }
 }
