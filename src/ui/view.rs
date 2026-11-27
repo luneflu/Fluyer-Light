@@ -264,8 +264,9 @@ fn cover_ramp(bg: [u8; 3]) -> [Color; 256] {
 fn draw_center_status(c: &mut Canvas, area: Rect, msg: &str) {
     let fitted = font::fit_text(msg, (area.w - 2 * LIST_PADDING_X).max(0), TEXT_SCALE);
     let ink = font::ink_bounds(&fitted, TEXT_SCALE);
+    let cap = font::ink_bounds("H", TEXT_SCALE);
     let x = area.x + (area.w - ink.w) / 2 - ink.x;
-    let y = area.y + (area.h - ink.h) / 2 - ink.y;
+    let y = area.y + (area.h - cap.h) / 2 - cap.y;
     font::draw(c, &fitted, x, y, TEXT_SCALE, INPUT_PLACEHOLDER);
 }
 

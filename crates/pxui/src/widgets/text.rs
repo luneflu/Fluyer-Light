@@ -53,10 +53,12 @@ impl Text {
 
 impl View for Text {
     fn render(&mut self, cv: &mut Canvas, _ctx: &Ctx, area: Rect) {
-        // Centre by ink, not by line metrics (side bearings lie).
+        // Centre horizontally by string ink, vertically by cap height so
+        // descenders (g/j/p/q/y) never shift the baseline.
         let ink = font::ink_bounds(&self.shown, self.scale);
+        let cap = font::ink_bounds("H", self.scale);
         let tx = area.x + (area.w - ink.w) / 2 - ink.x;
-        let ty = area.y + (area.h - ink.h) / 2 - ink.y;
+        let ty = area.y + (area.h - cap.h) / 2 - cap.y;
         if self.wood {
             font::draw_wood(cv, &self.shown, tx, ty, self.scale);
         } else {

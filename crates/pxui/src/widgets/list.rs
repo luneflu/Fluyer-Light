@@ -97,8 +97,9 @@ impl ListView {
             };
             let shown = font::fit_text(label(i), r.w, TEXT_SCALE);
             let ink = font::ink_bounds(&shown, TEXT_SCALE);
+            let cap = font::ink_bounds("H", TEXT_SCALE);
             let tx = r.x + (r.w - ink.w) / 2 - ink.x;
-            let ty = r.y + (r.h - ink.h) / 2 - ink.y;
+            let ty = r.y + (r.h - cap.h) / 2 - cap.y;
             font::draw(cv, &shown, tx, ty, TEXT_SCALE, fg);
         }
         cv.set_clip(prev);

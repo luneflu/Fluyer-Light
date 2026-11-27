@@ -79,9 +79,9 @@ impl View for Input {
         }
         let shown = if self.text.is_empty() { &self.placeholder } else { &self.text };
         let fg: Color = if self.text.is_empty() { INPUT_PLACEHOLDER } else { INPUT_TEXT };
-        let ink = font::ink_bounds(shown, TEXT_SCALE);
+        let cap = font::ink_bounds("H", TEXT_SCALE);
         let tx = well.x + INPUT_PADDING;
-        let ty = well.y + (well.h - ink.h) / 2 - ink.y;
+        let ty = well.y + (well.h - cap.h) / 2 - cap.y;
         font::draw(cv, shown, tx, ty, TEXT_SCALE, fg);
         if self.focused && self.cursor_on {
             let cx = tx + font::text_width(&self.text, TEXT_SCALE);
