@@ -2,7 +2,9 @@
 // retained View tree plus the model and the layout. Transient UI state (which
 // button is held) lives on the buttons in the tree, not here.
 
-use crate::core::library;
+use std::sync::mpsc::{self, Receiver};
+
+use crate::core::library::{self, Library};
 use crate::core::model::{Action, Changed, Model};
 use crate::input::{Event, Key, Mods};
 
@@ -15,6 +17,7 @@ pub enum Outcome {
     Redraw,
     /// Only the seek strip changed: repaint a piece, not the frame.
     Progress,
+    PickFolder,
     Quit,
 }
 
@@ -26,21 +29,84 @@ pub struct App {
     h: i32,
     inset: i32,
     wheel_accum: f64, // sub-pixel scroll not yet applied
+    scan_rx: Option<Receiver<Library>>,
 }
 
 impl App {
     pub fn new(w: i32, h: i32) -> Self {
-        let music = crate::config::music_dir();
-        let tracks = library::scan(&music.to_string_lossy());
-        println!("{} audio files in {}", tracks.len(), music.display());
-        let model = Model::new(tracks);
-        let ui = view::build(&model.tracks, &model.view);
-        let mut app = Self { model, ui, w, h, inset: 0, wheel_accum: 0.0 };
+        let (lib, loading, folder, prev) = match library::load_cache() {
+            Some(cached) => {
+                let folder = cached.folder().to_string();
+                let prev = cached.clone();
+                (cached, false, folder, Some(prev))
+            }
+            None => {
+                let folder = crate::config::music_dir().to_string_lossy().into_owned();
+                (Library::empty(&folder), true, folder, None)
+            }
+        };
+        let model = Model::new(lib, loading);
+        let ui = view::build(&model.library, &model.view);
+        let mut app = Self { model, ui, w, h, inset: 0, wheel_accum: 0.0, scan_rx: None };
         if !app.model.player.init() {
             println!("audio: engine init failed");
         }
         app.remap();
+        app.spawn_scan(folder, prev);
         app
+    }
+
+    fn spawn_scan(&mut self, folder: String, prev: Option<Library>) {
+        let (tx, rx) = mpsc::channel();
+        self.scan_rx = Some(rx);
+        std::thread::spawn(move || {
+            let lib = library::scan(&folder, prev.as_ref());
+            let _ = tx.send(lib);
+        });
+    }
+
+    pub fn is_scanning(&self) -> bool {
+        self.scan_rx.is_some()
+    }
+
+    pub fn folder(&self) -> &str {
+        self.model.library.folder()
+    }
+
+    pub fn set_folder(&mut self, folder: String) {
+        self.ui.folder.down = false;
+        self.model.begin_loading();
+        self.ui.sync(&self.model.library, &self.model.view, true);
+        self.remap();
+        self.spawn_scan(folder, None);
+    }
+
+    pub fn clear_folder_press(&mut self) {
+        self.ui.folder.down = false;
+    }
+
+    /// Poll background scan completion. Returns true when the UI needs a redraw.
+    pub fn poll_scan(&mut self) -> bool {
+        let Some(rx) = &self.scan_rx else { return false };
+        match rx.try_recv() {
+            Ok(lib) => {
+                println!("{} audio files in {}", lib.len(), lib.folder());
+                self.scan_rx = None;
+                self.model.set_library(lib);
+                self.ui.sync(&self.model.library, &self.model.view, true);
+                self.remap();
+                true
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.scan_rx = None;
+                if self.model.loading {
+                    self.model.loading = false;
+                    return true;
+                }
+                false
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+        }
     }
 
     pub fn resize(&mut self, w: i32, h: i32) {
@@ -138,7 +204,7 @@ impl App {
     /// Push the field text into the filter and rebuild rows if it changed.
     fn apply_query(&mut self) {
         if self.model.set_query(&self.ui.input.text) {
-            self.ui.sync(&self.model.tracks, &self.model.view);
+            self.ui.sync(&self.model.library, &self.model.view, false);
             self.remap();
         }
     }
@@ -206,6 +272,10 @@ impl App {
                         // Paint the ring + caret on this very click.
                         return Outcome::Redraw;
                     }
+                    if id == view::ID_FOLDER {
+                        self.ui.folder.down = true;
+                        return Outcome::PickFolder;
+                    }
                     self.dispatch(id, x)
                 }
                 None => {
@@ -214,8 +284,11 @@ impl App {
                 }
             },
             Event::MouseUp => {
-                let any_down =
-                    self.ui.prev.down || self.ui.play.down || self.ui.next.down;
+                let any_down = self.ui.folder.down
+                    || self.ui.prev.down
+                    || self.ui.play.down
+                    || self.ui.next.down;
+                self.ui.folder.down = false;
                 self.ui.prev.down = false;
                 self.ui.play.down = false;
                 self.ui.next.down = false;

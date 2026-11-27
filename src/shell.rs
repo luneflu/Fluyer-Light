@@ -56,6 +56,20 @@ impl Shell {
             Outcome::Quit => self.quit = true,
             Outcome::Redraw => self.present(),
             Outcome::Progress => self.present_progress(),
+            Outcome::PickFolder => {
+                self.present();
+                let mut dialog = rfd::FileDialog::new();
+                let cur = self.app.folder();
+                if !cur.is_empty() {
+                    dialog = dialog.set_directory(cur);
+                }
+                if let Some(dir) = dialog.pick_folder() {
+                    self.app.set_folder(dir.to_string_lossy().into_owned());
+                } else {
+                    self.app.clear_folder_press();
+                }
+                self.present();
+            }
             Outcome::Idle => {}
         }
     }
@@ -225,10 +239,16 @@ impl ApplicationHandler for Handler {
                 sh.early_frames -= 1;
                 sh.present();
             }
+            if sh.app.poll_scan() {
+                sh.present();
+            }
             if sh.last_tick.elapsed() >= TICK {
                 sh.last_tick = Instant::now();
                 sh.dispatch(Event::Tick);
             }
+            let wait = if sh.app.is_scanning() { Duration::from_millis(30) } else { TICK };
+            el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + wait));
+            return;
         }
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + TICK));
     }

@@ -100,7 +100,7 @@ pub const BAR_PADDING: i32 = 4;
 pub const BAR_GAP: i32 = 4;
 pub const SEEK_HEIGHT: i32 = 6;
 /// Seek fill inset inside the trough bevel.
-pub const SEEK_INSET: i32 = 1;
+pub const SEEK_INSET: i32 = 2;
 /// Transport button box side: one plate.
 pub const TRANSPORT_SIZE: i32 = BOX_PX;
 pub const BAR_HEIGHT: i32 =

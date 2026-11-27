@@ -110,7 +110,10 @@ impl View for ListView {
     }
 
     fn hit(&self, at: (i32, i32), area: Rect) -> Option<Hit> {
-        if at.0 < self.inner_x(area) || at.0 >= self.inner_x(area) + self.row_width(area) {
+        if !area.contains(at.0, at.1)
+            || at.0 < self.inner_x(area)
+            || at.0 >= self.inner_x(area) + self.row_width(area)
+        {
             return None;
         }
         let dy = at.1 - area.y - self.pad_y + self.scroll;

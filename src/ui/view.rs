@@ -2,14 +2,15 @@
 // computes it), owns the retained widgets, and routes pointer hits.
 // Never calls the OS or audio.
 
-use crate::core::library;
+use crate::core::library::Library;
 use crate::core::model::Model;
+use fluyer_pxui::font;
 use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
     ACCENT, ART_SCALE, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
-    FOREGROUND, INPUT_HEIGHT, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP,
-    SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
+    FOREGROUND, INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y,
+    LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -26,14 +27,17 @@ pub const ID_PLAY: u64 = 11;
 pub const ID_NEXT: u64 = 12;
 pub const ID_SEEK: u64 = 20;
 pub const ID_INPUT: u64 = 30;
+pub const ID_FOLDER: u64 = 31;
 /// A click on list row `i` returns `Hit(ROW_BASE + i)`.
 pub const ROW_BASE: u64 = 1_000;
 
 /// Shown in the now-playing plate before anything has played.
 pub const NOW_PLAYING_IDLE: &str = "Nothing playing";
 
-/// Screen = search field, list, control bar pinned to the bottom.
+/// Screen = top bar (folder + search), list, control bar pinned to the bottom.
 const SCREEN: [Track; 3] = [Track::Fixed(INPUT_HEIGHT), Track::Flex(1), Track::Fixed(BAR_HEIGHT)];
+/// Top bar = square folder button on the left, search field takes the rest.
+const TOP: [Track; 2] = [Track::Fixed(TRANSPORT_SIZE), Track::Flex(1)];
 /// Bar = seek strip above the transport row.
 const BAR: [Track; 2] = [Track::Fixed(SEEK_HEIGHT), Track::Fixed(TRANSPORT_SIZE)];
 /// Transport row = name takes the slack, three square buttons on the right.
@@ -52,6 +56,7 @@ fn icon(sprite: Sprite) -> Image {
 
 /// Every rect the frame needs, computed from the window area alone.
 struct Rects {
+    folder: Rect,
     input: Rect,
     list: Rect,
     bar: Rect,
@@ -64,6 +69,9 @@ fn areas(area: Rect) -> Rects {
     let mut screen = [Rect::default(); 3];
     layout::column(area, &SCREEN, 0, 0, &mut screen);
 
+    let mut top = [Rect::default(); 2];
+    layout::row(screen[0], &TOP, INPUT_MARGIN, INPUT_MARGIN, &mut top);
+
     let mut bar = [Rect::default(); 2];
     layout::column(screen[2], &BAR, BAR_GAP, BAR_PADDING, &mut bar);
 
@@ -72,7 +80,8 @@ fn areas(area: Rect) -> Rects {
     let mut row = [Rect::default(); 4];
     layout::row(bar[1], &TRANSPORT, BAR_GAP, 0, &mut row);
     Rects {
-        input: screen[0],
+        folder: top[0],
+        input: top[1],
         list: screen[1],
         bar: screen[2],
         seek: bar[0],
@@ -83,6 +92,7 @@ fn areas(area: Rect) -> Rects {
 
 /// The retained tree (a `Ui` is a Screen). Built once per library.
 pub struct Ui {
+    pub folder: Button,
     pub input: Input,
     pub list: ListView,
     pub track: Text,
@@ -95,13 +105,13 @@ pub struct Ui {
 }
 
 impl Ui {
-    /// Rebuild the row widgets when the filter changes (no-op otherwise).
-    pub fn sync(&mut self, tracks: &[String], view: &[usize]) {
-        if self.rows == view {
+    /// Rebuild the row widgets when the filter or library changes.
+    pub fn sync(&mut self, lib: &Library, view: &[usize], force: bool) {
+        if !force && self.rows == view {
             return;
         }
         self.rows = view.to_vec();
-        self.list.set_children(rows(tracks, view));
+        self.list.set_children(rows(lib, view));
     }
 
     fn button(&self, s: usize) -> &Button {
@@ -114,10 +124,10 @@ impl Ui {
 }
 
 /// Rows are rebuilt from the model view, one `Text` per listed track.
-fn rows(tracks: &[String], view: &[usize]) -> Vec<Box<dyn View>> {
+fn rows(lib: &Library, view: &[usize]) -> Vec<Box<dyn View>> {
     view.iter()
         .map(|&i| {
-            let mut t = Text::new(library::label(&tracks[i]));
+            let mut t = Text::new(lib.label(i).unwrap_or(""));
             t.wood = false; // plates carry the colour; ink is a flat tint
             Box::new(t) as Box<dyn View>
         })
@@ -125,9 +135,9 @@ fn rows(tracks: &[String], view: &[usize]) -> Vec<Box<dyn View>> {
 }
 
 /// The retained tree (a `Ui` is a Screen). Built from the model view.
-pub fn build(tracks: &[String], view: &[usize]) -> Ui {
+pub fn build(lib: &Library, view: &[usize]) -> Ui {
     let mut list = ListView::new(ROW_BASE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP);
-    list.set_children(rows(tracks, view));
+    list.set_children(rows(lib, view));
 
     let mut track = Text::new("");
     track.wood = false;
@@ -135,6 +145,7 @@ pub fn build(tracks: &[String], view: &[usize]) -> Ui {
     track.fg = ACCENT;
 
     Ui {
+        folder: Button::new(ID_FOLDER, Some(icon(art::icons::FOLDER))),
         input: Input::new(ID_INPUT, "Search..."),
         list,
         track,
@@ -164,7 +175,10 @@ pub fn hit(ui: &Ui, area: Rect, x: i32, y: i32) -> Option<Hit> {
     if r.seek.contains(x, y) {
         return Some(Hit(ID_SEEK));
     }
-    ui.input.hit(p, r.input).or_else(|| ui.list.hit(p, r.list))
+    ui.folder
+        .hit(p, r.folder)
+        .or_else(|| ui.input.hit(p, r.input))
+        .or_else(|| ui.list.hit(p, r.list))
 }
 
 /// Seek fraction under `x`, from the same rects the render pass uses.
@@ -181,12 +195,20 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
     let r = areas(area);
     c.clear(CANVAS_BACKGROUND);
 
+    ui.folder.render(c, ctx, r.folder);
     ui.input.render(c, ctx, r.input);
 
-    ui.list.scroll = model.offset;
-    ui.list.selected = model.selected;
-    ui.list.playing = model.playing_view();
-    ui.list.render(c, ctx, r.list);
+    if model.loading {
+        draw_center_status(c, r.list, "Loading...");
+    } else if model.view.is_empty() {
+        let msg = if model.query().is_empty() { "No tracks" } else { "No matching tracks" };
+        draw_center_status(c, r.list, msg);
+    } else {
+        ui.list.scroll = model.offset;
+        ui.list.selected = model.selected;
+        ui.list.playing = model.playing_view();
+        ui.list.render(c, ctx, r.list);
+    }
 
     c.fill(r.bar, BAR_BACKGROUND);
 
@@ -200,11 +222,8 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
         (r.name.w - 2 * BAR_GAP).max(0),
         r.name.h,
     );
-    let label = model
-        .current_path()
-        .map(|p| library::label(p).to_string())
-        .unwrap_or_else(|| NOW_PLAYING_IDLE.to_string());
-    ui.track.set(&fluyer_pxui::font::fit_text(&label, inner.w, TEXT_SCALE));
+    let label = model.current_label().unwrap_or(NOW_PLAYING_IDLE);
+    ui.track.set(&font::fit_text(label, inner.w, TEXT_SCALE));
     ui.track.render(c, ctx, inner);
 
     ui.prev.render(c, ctx, r.buttons[0]);
@@ -225,5 +244,13 @@ pub fn render_progress(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
     (ui.seek.pos, ui.seek.len) = model.player.progress();
     let ctx = Ctx::default();
     ui.seek.render(c, &ctx, r.seek);
+}
+
+fn draw_center_status(c: &mut Canvas, area: Rect, msg: &str) {
+    let fitted = font::fit_text(msg, (area.w - 2 * LIST_PADDING_X).max(0), TEXT_SCALE);
+    let ink = font::ink_bounds(&fitted, TEXT_SCALE);
+    let x = area.x + (area.w - ink.w) / 2 - ink.x;
+    let y = area.y + (area.h - ink.h) / 2 - ink.y;
+    font::draw(c, &fitted, x, y, TEXT_SCALE, INPUT_PLACEHOLDER);
 }
 

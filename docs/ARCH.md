@@ -5,9 +5,9 @@ One-way deps. UI is a retained View tree (`pxui/src/view.rs`); core stays statel
 ```
 main.rs  winit loop, Presenter, event → app
   app.rs  Event → ui::view::hit → core::model::Action → core::model::Changed → present
-    core/   model.rs  Model { tracks, selected, player } + Action + Changed
+    core/   model.rs  Model { library, loading, selected, player } + Action + Changed
             player.rs transport over fluyer-audio
-            library.rs fs scan of 15 audio extensions
+            library.rs fs walk + lofty metadata scan (Artist - Title) + rkyv zero-copy cache (`tracks.rkyv`, mtime+size incremental)
     ui/     view.rs   owned Ui tree + flex consts; areas() derives every rect
     fluyer-pxui   gfx, view(::View/Hit), layout(flex), font, theme, widgets, platform::Presenter
     fluyer-audio  flat fns: init/play/toggle/seek/is_playing/progress/quit

@@ -4,8 +4,8 @@
 
 use crate::gfx::{Canvas, Color, Rect};
 use crate::theme::{
-    BORDER_W, INPUT_BORDER_FOCUS, INPUT_CURSOR, INPUT_CURSOR_INSET, INPUT_CURSOR_W, INPUT_MARGIN,
-    INPUT_PADDING, INPUT_PLACEHOLDER, INPUT_TEXT, LIST_RAMP, TEXT_SCALE,
+    BORDER_W, INPUT_BORDER_FOCUS, INPUT_CURSOR, INPUT_CURSOR_INSET, INPUT_CURSOR_W, INPUT_PADDING,
+    INPUT_PLACEHOLDER, INPUT_TEXT, LIST_RAMP, TEXT_SCALE,
 };
 use crate::view::{Ctx, Hit, View};
 use crate::{font, widgets::art};
@@ -59,10 +59,9 @@ impl Input {
         self.cursor_on = true;
     }
 
-    /// The well: the slot minus `INPUT_MARGIN`, so there is a gap all round.
+    /// The well fills its assigned area; outer margin belongs to the parent layout.
     fn well(area: Rect) -> Rect {
-        let m = INPUT_MARGIN.min(area.w / 2).min(area.h / 2).max(0);
-        Rect::new(area.x + m, area.y + m, (area.w - 2 * m).max(0), (area.h - 2 * m).max(0))
+        area
     }
 }
 

@@ -3,7 +3,7 @@
 
 use crate::boxes;
 use crate::gfx::{Canvas, Color, Rect};
-use crate::theme::{ART_SCALE, BOX_CAP};
+use crate::theme::ART_SCALE;
 
 /// Draw `sprite` into `r` (9-slice, no bevel stretch), recoloured through `table`.
 fn draw(c: &mut Canvas, sprite: &[u32], sw: i32, sh: i32, r: Rect, table: &[Color; 256]) {
@@ -29,6 +29,8 @@ pub mod icons {
     use crate::icons as baked;
     use crate::widgets::image::Sprite;
 
+    pub const FOLDER: Sprite =
+        Sprite { px: &baked::FOLDER, w: baked::FOLDER_W, h: baked::FOLDER_H };
     pub const PREV: Sprite =
         Sprite { px: &baked::PREVIOUS, w: baked::PREVIOUS_W, h: baked::PREVIOUS_H };
     pub const PLAY: Sprite = Sprite { px: &baked::PLAY, w: baked::PLAY_W, h: baked::PLAY_H };
