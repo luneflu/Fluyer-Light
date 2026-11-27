@@ -12,7 +12,7 @@ use std::path::Path;
 use std::process::Command;
 
 // Baked default; re-bake with `--example gen_font -- <size>`.
-const ATLAS_SIZE: f32 = 48.0;
+const ATLAS_SIZE: f32 = 16.0;
 
 fn bake_if_missing() {
     if !Path::new("src/boxes.rs").exists() {
