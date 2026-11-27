@@ -1,0 +1,4 @@
+# Single-file Windows build: statically link the MSVC CRT so the exe does not
+# need VCRUNTIME140.dll (cc-rs picks /MT from the crt-static target feature).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

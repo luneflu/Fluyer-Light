@@ -15,4 +15,5 @@ winit = "0.30"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+strip = true
 opt-level = 3
