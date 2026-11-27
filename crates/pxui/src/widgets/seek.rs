@@ -15,7 +15,7 @@ pub struct SeekBar {
 }
 
 /// Progress fill sits inside the plate's bevel, so it does not cover it.
-const BOX_INSET: i32 = 1;
+const BOX_INSET: i32 = 2;
 
 impl SeekBar {
     pub fn progress_px(&self) -> i32 {
