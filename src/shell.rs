@@ -153,7 +153,7 @@ impl ApplicationHandler for Handler {
                 // Positive wheel = scroll up, so negate; keep px vs lines apart.
                 let (rows, pixels) = match delta {
                     MouseScrollDelta::LineDelta(_, y) => (-(y as f64), false),
-                    MouseScrollDelta::PixelDelta(p) => (-p.y, true),
+                    MouseScrollDelta::PixelDelta(p) => (-sh.presenter.px_to_design(p.y), true),
                 };
                 if rows != 0.0 {
                     sh.dispatch(Event::Wheel { rows, pixels });

@@ -48,8 +48,12 @@ impl Presenter {
 
     /// Cursor in design px: physical px divided by the buffer scale.
     pub fn cursor(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
-        let s = SCALE as f64;
-        ((p.x / s) as i32, (p.y / s) as i32)
+        (self.px_to_design(p.x) as i32, self.px_to_design(p.y) as i32)
+    }
+
+    /// Physical px to design px (fractional, for sub-pixel scroll accumulation).
+    pub fn px_to_design(&self, v: f64) -> f64 {
+        v / SCALE as f64
     }
 
     pub fn draw(&mut self, f: impl FnOnce(&mut Canvas)) {

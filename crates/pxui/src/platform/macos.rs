@@ -74,8 +74,13 @@ impl Presenter {
 
     /// Cursor in design px: backing-store px -> points -> design px.
     pub fn cursor(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
+        (self.px_to_design(p.x) as i32, self.px_to_design(p.y) as i32)
+    }
+
+    /// Physical px to design px (fractional, for sub-pixel scroll accumulation).
+    pub fn px_to_design(&self, v: f64) -> f64 {
         let s = if self.scale > 0.0 { self.scale } else { 1.0 } * crate::theme::SCALE as f64;
-        ((p.x / s) as i32, (p.y / s) as i32)
+        v / s
     }
 
     /// Hand the caller the back buffer, then flip it to the screen.

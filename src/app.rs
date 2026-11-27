@@ -171,7 +171,8 @@ impl App {
             }
             Event::Wheel { rows, pixels } => {
                 // Pixel scroll: a trackpad sends px directly, a wheel notch is a
-                // third of a row. Accumulate so sub-pixel deltas are not lost.
+                // third of a row. Quantize pixel scroll to `SCALE` design px so
+                // trackpads step crisply instead of 1 design px at a time.
                 const WHEEL_LINES_PER_ROW: f64 = 3.0;
                 let step = if pixels {
                     rows
@@ -179,7 +180,8 @@ impl App {
                     rows * self.ui.list.stride().max(1) as f64 / WHEEL_LINES_PER_ROW
                 };
                 self.wheel_accum += step;
-                let whole = self.wheel_accum.trunc();
+                let quant = if pixels { fluyer_pxui::theme::SCALE as f64 } else { 1.0 };
+                let whole = (self.wheel_accum / quant).trunc() * quant;
                 if whole == 0.0 {
                     return Outcome::Idle;
                 }

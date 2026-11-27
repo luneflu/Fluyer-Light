@@ -8,6 +8,7 @@ Presenter::attach(&Rc<Window>, PhysicalSize<u32>) -> Option<Self>
 presenter.size() -> (i32, i32)                        // design px
 presenter.resize(&Window, PhysicalSize<u32>)          // mapping inside the backend
 presenter.cursor(PhysicalPosition<f64>) -> (i32, i32) // design px, for hit-testing
+presenter.px_to_design(f64) -> f64                    // fractional design px (scroll)
 presenter.draw(|&mut Canvas|)
 platform::reexec_nano_off()
 ```
