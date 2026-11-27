@@ -73,11 +73,6 @@ impl Presenter {
     }
 
     /// Hand the caller the back buffer, then flip it to the screen.
-    /// Partial repaints are safe: the buffer already holds the design-px frame.
-    pub fn partial_ok(&self) -> bool {
-        true
-    }
-
     pub fn draw(&mut self, f: impl FnOnce(&mut Canvas)) {
         let (w, h) = self.size;
         // SAFETY: the presenter owns a surface of at least stride * h px while alive.

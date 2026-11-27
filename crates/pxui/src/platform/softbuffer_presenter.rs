@@ -1,7 +1,6 @@
-// Windows/Linux presenter: softbuffer. softbuffer blits 1:1 and needs a
-// physical-px buffer, so the app renders design px into the buffer's top-left
-// and the frame is nearest-upscaled in place by `theme::SCALE` — one buffer, no
-// scratch copy. Buffer contents are not persistent, so every present repaints.
+// Windows/Linux presenter: softbuffer. softbuffer blits 1:1, so the app is
+// rendered into a design-px scratch buffer and nearest-upscaled by `theme::SCALE`
+// on present. Buffer contents are not persistent, so every present repaints.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -9,12 +8,13 @@ use std::rc::Rc;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
-use crate::gfx::{self, Canvas, Rect};
+use crate::gfx::{self, Canvas};
 use crate::theme::SCALE;
 
 pub struct Presenter {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     size: (i32, i32), // physical px
+    scratch: Vec<u32>,
 }
 
 impl Presenter {
@@ -22,7 +22,7 @@ impl Presenter {
         let surface = softbuffer::Context::new(window.clone())
             .and_then(|ctx| softbuffer::Surface::new(&ctx, window.clone()))
             .ok()?;
-        let mut p = Self { surface, size: (0, 0) };
+        let mut p = Self { surface, size: (0, 0), scratch: Vec::new() };
         p.resize(window, size);
         Some(p)
     }
@@ -38,6 +38,8 @@ impl Presenter {
         };
         if self.surface.resize(w, h).is_ok() {
             self.size = (w.get() as i32, h.get() as i32);
+            let (dw, dh) = self.size();
+            self.scratch.resize((dw * dh) as usize, 0);
         }
     }
 
@@ -49,26 +51,18 @@ impl Presenter {
 
     pub fn draw(&mut self, f: impl FnOnce(&mut Canvas)) {
         let (pw, ph) = self.size;
-        let (dw, dh) = (pw / SCALE, ph / SCALE);
-        if dw <= 0 || dh <= 0 {
+        if pw <= 0 || ph <= 0 {
             return;
         }
-        let Ok(mut buf) = self.surface.buffer_mut() else { return };
-        {
-            // SAFETY: the buffer holds pw * ph px; rows are pw wide, so a
-            // dw-wide design canvas fits inside it.
-            let mut c = unsafe { Canvas::with_stride(&mut buf, dw, dh, pw) };
+        let (dw, dh) = (pw / SCALE, ph / SCALE);
+        let dirty = {
+            let mut c = Canvas::new(&mut self.scratch, dw, dh);
             f(&mut c);
-        }
-        // The design-px frame lives in the buffer's top-left and the magnify
-        // consumes it, so every present must redraw and rescale the whole frame:
-        // a partial pass would rescale already-scaled pixels.
-        gfx::magnify_inplace(&mut buf, pw, pw, ph, dw, dh, SCALE, Rect::new(0, 0, dw, dh));
+            c.take_dirty()
+        };
+        let Ok(mut buf) = self.surface.buffer_mut() else { return };
+        // Only the dirty rect: a progress tick repaints a strip, not the frame.
+        gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, SCALE, dirty);
         let _ = buf.present();
-    }
-
-    /// No partial repaints: the in-place magnify destroys the design-px frame.
-    pub fn partial_ok(&self) -> bool {
-        false
     }
 }
