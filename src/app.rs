@@ -8,7 +8,7 @@ use crate::input::{Event, Key, Mods};
 
 use crate::ui::view::{self, Ui};
 use fluyer_pxui::gfx::{Canvas, Rect};
-use fluyer_pxui::view::{Ctx, Hit};
+use fluyer_pxui::view::{Ctx, Hit, View};
 
 pub enum Outcome {
     Idle,
@@ -187,7 +187,13 @@ impl App {
                 self.wheel_accum -= whole;
                 Action::Scroll(whole as i32)
             }
-            Event::Tick => Action::Tick,
+            Event::Tick => {
+                // Cursor blink is UI-only: repaint without touching the model.
+                if self.ui.input.tick(0.25) {
+                    return Outcome::Redraw;
+                }
+                Action::Tick
+            }
             Event::MouseDown { x, y } => match view::hit(&self.ui, self.area(), x, y) {
                 Some(Hit(id)) => {
                     // Focus follows the click: only the search field keeps it.

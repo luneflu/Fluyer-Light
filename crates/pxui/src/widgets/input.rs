@@ -16,6 +16,10 @@ pub struct Input {
     pub text: String,
     pub placeholder: String,
     pub focused: bool,
+    /// Seconds since the cursor toggled; 0.0 = solid, so focusing shows it
+    /// immediately and the blink starts from there.
+    blink: f32,
+    cursor_on: bool,
 }
 
 impl Input {
@@ -25,23 +29,34 @@ impl Input {
             text: String::new(),
             placeholder: placeholder.into(),
             focused: false,
+            blink: 0.0,
+            cursor_on: true,
         }
     }
 
     pub fn push(&mut self, c: char) {
         self.text.push(c);
+        self.blink = 0.0;
+        self.cursor_on = true;
     }
 
     pub fn backspace(&mut self) {
         self.text.pop();
+        self.blink = 0.0;
+        self.cursor_on = true;
     }
 
     pub fn clear(&mut self) {
         self.text.clear();
+        self.blink = 0.0;
+        self.cursor_on = true;
     }
 
     pub fn set_focused(&mut self, on: bool) {
         self.focused = on;
+        // Solid on the first frame of focus: the animation must not look delayed.
+        self.blink = 0.0;
+        self.cursor_on = true;
     }
 
     /// The well: the slot minus `INPUT_MARGIN`, so there is a gap all round.
@@ -69,8 +84,7 @@ impl View for Input {
         let tx = well.x + INPUT_PADDING;
         let ty = well.y + (well.h - ink.h) / 2 - ink.y;
         font::draw(cv, shown, tx, ty, 1, fg);
-        if self.focused {
-            // Always-on block cursor: no blink, no animation cost.
+        if self.focused && self.cursor_on {
             let cx = tx + font::text_width(&self.text, 1);
             cv.fill(Rect::new(cx, well.y + 3, 1, (well.h - 6).max(1)), INPUT_CURSOR);
         }
@@ -87,5 +101,19 @@ impl View for Input {
 
     fn measure(&self, _max_w: i32) -> (i32, i32) {
         (0, crate::theme::INPUT_HEIGHT)
+    }
+
+    /// Cursor blink, 0.35 s per phase. Solid right after focus or a keystroke.
+    fn tick(&mut self, dt: f32) -> bool {
+        if !self.focused {
+            return false;
+        }
+        self.blink += dt;
+        if self.blink < 0.35 {
+            return false;
+        }
+        self.blink = 0.0;
+        self.cursor_on = !self.cursor_on;
+        true
     }
 }
