@@ -8,13 +8,35 @@ play(&str) -> bool          toggle()          seek(f64 seconds) -> bool
 is_playing() -> bool        progress() -> (pos, len)          quit()
 ```
 
-## Backends
-- macOS: `audio.c`, ExtAudioFile decode inside a default-output AUHAL render callback, no worker thread, device opened on first play, loop-on-EOF.
-- Windows: `audio_win.c`, Media Foundation (`mfplat/mfreadwrite/mfuuid/ole32/uuid/ksuser`).
-- `src/lib.rs` cfg-includes `mac.rs`/`win.rs`; both declare the same `au_*` externs.
-- Built by `crates/audio/build.rs` (clang on macOS, `cc` on MSVC).
+## Backend: miniaudio (single path, every OS)
+- `miniaudio.h` vendored (v0.11.26, public domain / MIT-0), compiled by
+  `crates/audio/build.rs` via `cc` — no extra build system, no Rust dep.
+- One `ma_device` + one `ma_decoder`. `audio.c` is the only C file; `src/lib.rs`
+  declares the same `au_*` externs on every platform.
+- Output backends come free: CoreAudio, WASAPI, ALSA/Pulse, AAudio, OpenSL.
+- Built with `MA_NO_ENCODING`, `MA_NO_RESOURCE_MANAGER`, `MA_NO_NODE_GRAPH`,
+  `MA_NO_ENGINE`, `MA_NO_GENERATION` → device + decoding only.
+- Decoder formats: **WAV, FLAC, MP3** (built in). AAC/M4A/ALAC/WMA/AIFF/Vorbis/
+  Opus are *not* decoded — `play()` returns false for them. Add a
+  `ma_decoding_backend_vtable` (or an OS decoder) before advertising those.
+- Device opens once, at its native rate, f32 stereo (`sampleRate = 0`). The
+  decoder is configured to `(f32, device rate, device channels)`, so a file that
+  already matches the device is bit-perfect; anything else goes through
+  miniaudio's converter (linear resampler — not SoX-grade).
+- Decode happens in the audio callback: no worker thread, no ring buffer.
+  `ma_mutex` guards the decoder against `seek`/`pos` from the UI thread.
+- Loop-on-EOF: the callback seeks to 0 and refills the tail of the period.
 
 ## Traps
-- Device init is lazy: footprint stays low while nothing plays, don't "fix" it by initialising at startup.
-- `progress().1 == 0.0` means nothing loaded — `Player::toggle` treats it as "play the selection" instead of resuming.
-- Generated/framework crates must not depend on the app; keep `use fluyer_audio as audio` inside `core/player.rs`.
+- The device opens in `init()`, not on first `play()`. Cheap, but it keeps an
+  output stream alive; if idle footprint matters again, move it into `play()`.
+- `progress().1 == 0.0` means nothing loaded — `Player::toggle` treats it as
+  "play the selection" instead of resuming.
+- Format gaps are silent: an unsupported file fails `play()` and the UI keeps
+  the old track. Log the path when adding decoders.
+- Do not read the decoder outside `g_lock`; `au_seek` runs on the UI thread
+  while the callback is mid-read.
+- Generated/framework crates must not depend on the app; keep
+  `use fluyer_audio as audio` inside `core/player.rs`.
+- `crates/audio/examples/probe.rs` is a headless smoke test:
+  `cargo run -p fluyer-audio --example probe -- <file>...` (prints len/pos/seek).

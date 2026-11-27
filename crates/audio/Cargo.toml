@@ -2,7 +2,7 @@
 name = "fluyer-audio"
 version = "0.1.0"
 edition = "2021"
-description = "Playback engine for fluyer-low: CoreAudio/AudioToolbox on macOS, Media Foundation on Windows"
+description = "Playback engine for fluyer-low: miniaudio device output + WAV/FLAC/MP3 decoding"
 
 [build-dependencies]
 cc = "1.4"

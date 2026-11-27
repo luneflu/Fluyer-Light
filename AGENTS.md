@@ -3,7 +3,7 @@ Pixel music player. Rust workspace, no runtime UI dependency besides winit/softb
 
 ```
 crates/pxui   fluyer-pxui  canvas, baked wood text, widgets, presenters
-crates/audio  fluyer-audio CoreAudio (macOS) / Media Foundation (Windows)
+crates/audio  fluyer-audio miniaudio device + decoder (one path, all OS)
 src/          fluyer-low  bin: main(winit) → app(glue) → core(logic) + ui(composition)
 ```
 
