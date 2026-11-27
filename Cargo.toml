@@ -9,7 +9,6 @@ edition = "2021"
 [dependencies]
 fluyer-audio = { path = "crates/audio" }
 fluyer-pxui = { path = "crates/pxui" }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 lofty = "0.22"
 rfd = "0.15"
 rkyv = "0.8"
