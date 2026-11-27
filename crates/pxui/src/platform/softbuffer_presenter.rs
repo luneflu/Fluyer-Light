@@ -55,12 +55,14 @@ impl Presenter {
             return;
         }
         let (dw, dh) = (pw / SCALE, ph / SCALE);
-        {
+        let dirty = {
             let mut c = Canvas::new(&mut self.scratch, dw, dh);
             f(&mut c);
-        }
+            c.take_dirty()
+        };
         let Ok(mut buf) = self.surface.buffer_mut() else { return };
-        gfx::magnify(&mut buf, pw, ph, &self.scratch, dw, dh, SCALE);
+        // Only the dirty rect: a progress tick repaints a strip, not the frame.
+        gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, SCALE, dirty);
         let _ = buf.present();
     }
 }

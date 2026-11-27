@@ -49,6 +49,8 @@ int au_init(void) {
   cfg.playback.format = ma_format_f32;
   cfg.playback.channels = 2;
   cfg.sampleRate = 0; /* device native rate: nothing to resample on the output */
+  /* music, not a DAW: a long period means fewer callbacks and less CPU */
+  cfg.periodSizeInMilliseconds = 50;
   cfg.dataCallback = data_cb;
   if (ma_device_init(NULL, &cfg, &g_dev) != MA_SUCCESS) {
     ma_mutex_uninit(&g_lock);

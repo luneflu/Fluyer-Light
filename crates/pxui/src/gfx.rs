@@ -367,17 +367,51 @@ impl<'a> Canvas<'a> {
 /// presented buffer. Source coords are clamped so a size that does not divide
 /// evenly leaves no unpainted stripe. Zero allocation.
 pub fn magnify(dst: &mut [u32], dw: i32, dh: i32, src: &[u32], sw: i32, sh: i32, scale: i32) {
+    magnify_rect(dst, dw, dh, src, sw, sh, scale, Rect::new(0, 0, sw, sh));
+}
+
+/// Magnify only `dirty` (design px) into the presented buffer. Lets a seek tick
+/// repaint one strip instead of the whole frame. Zero allocation.
+pub fn magnify_rect(
+    dst: &mut [u32],
+    dw: i32,
+    dh: i32,
+    src: &[u32],
+    sw: i32,
+    sh: i32,
+    scale: i32,
+    dirty: Rect,
+) {
     let s = scale.max(1);
-    if sw <= 0 || sh <= 0 {
+    if sw <= 0 || sh <= 0 || dirty.w <= 0 || dirty.h <= 0 {
         return;
     }
-    for y in 0..dh {
-        let sy = (y / s).min(sh - 1);
+    let x0 = dirty.x.max(0);
+    let y0 = dirty.y.max(0);
+    let x1 = (dirty.x + dirty.w).min(sw).min(dw / s);
+    let y1 = (dirty.y + dirty.h).min(sh).min(dh / s);
+    for sy in y0..y1 {
         let src_row = &src[(sy * sw) as usize..(sy * sw + sw) as usize];
-        let dst_row = &mut dst[(y * dw) as usize..(y * dw + dw) as usize];
-        for x in 0..dw {
-            let sx = (x / s).min(sw - 1);
-            dst_row[x as usize] = src_row[sx as usize];
+        for dy in 0..s {
+            let y = sy * s + dy;
+            if y >= dh {
+                break;
+            }
+            let dst_row = &mut dst[(y * dw) as usize..(y * dw + dw) as usize];
+            let mut x = x0;
+            while x < x1 {
+                let px = src_row[x as usize];
+                let mut dx = 0;
+                while dx < s {
+                    let xi = x * s + dx;
+                    if xi >= dw {
+                        break;
+                    }
+                    dst_row[xi as usize] = px;
+                    dx += 1;
+                }
+                x += 1;
+            }
         }
     }
 }

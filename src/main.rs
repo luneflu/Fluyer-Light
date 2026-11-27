@@ -39,10 +39,17 @@ impl Shell {
         self.presenter.draw(|c| self.app.draw(c));
     }
 
+    /// Seek strip only. The presenter's scratch buffer keeps the last frame, so
+    /// a progress tick costs one small rect, not a full repaint.
+    fn present_progress(&mut self) {
+        self.presenter.draw(|c| self.app.draw_progress(c));
+    }
+
     fn dispatch(&mut self, ev: Event) {
         match self.app.handle(ev) {
             Outcome::Quit => std::process::exit(0),
             Outcome::Redraw => self.present(),
+            Outcome::Progress => self.present_progress(),
             Outcome::Idle => {}
         }
     }

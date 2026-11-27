@@ -18,7 +18,7 @@ platform::reexec_nano_off()
 - Built by `crates/pxui/build.rs` with `clang -O2 -fobjc-arc`; links `Cocoa, QuartzCore, IOSurface` + `objc` as a lib (framework `objc` does not exist).
 
 ## Windows/Linux (`softbuffer_presenter.rs`)
-- Buffers are physical-px sized (softbuffer blits 1:1), so the presenter renders into a design-px `scratch: Vec<u32>` and `gfx::magnify`s it by `theme::SCALE` on present. Scratch resizes with the surface, never per frame.
+- Buffers are physical-px sized (softbuffer blits 1:1), so the presenter renders into a persistent design-px `scratch: Vec<u32>` and `gfx::magnify_rect`s only the canvas dirty rect by `theme::SCALE`. A progress tick therefore repaints one strip, not the frame; scratch resizes with the surface, never per frame.
 
 ## Traps
 - Resizing on macOS must allocate a new IOSurface and a fresh CALayer; assigning `layer.contents` in place stops CoreAnimation repainting.

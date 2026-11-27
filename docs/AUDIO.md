@@ -25,6 +25,9 @@ is_playing() -> bool        progress() -> (pos, len)          quit()
   miniaudio's converter (linear resampler — not SoX-grade).
 - Decode happens in the audio callback: no worker thread, no ring buffer.
   `ma_mutex` guards the decoder against `seek`/`pos` from the UI thread.
+- `periodSizeInMilliseconds = 50`: music, not a DAW. A long period means fewer
+  callbacks; measured ~0.3-0.5% CPU for FLAC playback (device at 44.1k). This is
+  decode cost, not resampling — a native-rate device adds ~0.15%.
 - Loop-on-EOF: the callback seeks to 0 and refills the tail of the period.
 
 ## Traps

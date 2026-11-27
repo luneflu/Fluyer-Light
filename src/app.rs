@@ -13,6 +13,8 @@ use fluyer_pxui::view::{Ctx, Hit};
 pub enum Outcome {
     Idle,
     Redraw,
+    /// Only the seek strip changed: repaint a piece, not the frame.
+    Progress,
     Quit,
 }
 
@@ -143,7 +145,8 @@ impl App {
         };
         match self.model.update(action) {
             Changed::Nothing => Outcome::Idle,
-            Changed::Progress | Changed::Full => Outcome::Redraw,
+            Changed::Progress => Outcome::Progress,
+            Changed::Full => Outcome::Redraw,
             Changed::Quit => Outcome::Quit,
         }
     }
