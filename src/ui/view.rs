@@ -11,7 +11,7 @@ use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
     ACCENT, ART_SCALE, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
-    COVER_COLORS, COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_SATURATION, COVER_SIZE_DEN,
+    COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_PALETTE, COVER_SATURATION, COVER_SIZE_DEN,
     COVER_SIZE_NUM, FOREGROUND, INPUT_BORDER_FOCUS, INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER,
     LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP,
     LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
@@ -328,7 +328,7 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
         let px = cover.pixels(
             inner.w,
             inner.h,
-            COVER_COLORS,
+            &COVER_PALETTE,
             COVER_DITHER,
             COVER_SATURATION,
             COVER_CONTRAST,

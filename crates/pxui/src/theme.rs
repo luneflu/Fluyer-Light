@@ -136,10 +136,27 @@ pub const BUTTON_PAD: i32 = 2;
 
 // ---------------------------------------------------------------------- cover
 
-/// Cover art palette size (median-cut), Bayer dither strength, tone boost,
-/// and lyric-page layout metrics.
-pub const COVER_COLORS: usize = 128;
-pub const COVER_DITHER: f32 = 0.0;
+/// Cover art palette (ukiyo-e woodblock pigments anchored to UI theme),
+/// Bayer dither strength, tone boost, and lyric-page layout metrics.
+pub const COVER_PALETTE: [[u8; 3]; 16] = [
+    [0x27, 0x11, 0x05], // sumi espresso (INPUT_TEXT)
+    [0x41, 0x20, 0x0E], // dark umber (PLAYING_RAMP)
+    [0x6C, 0x32, 0x0F], // roasted sienna (ACTIVE_RAMP)
+    [0x8F, 0x4B, 0x21], // burnt ochre
+    [0xB4, 0x80, 0x48], // raw sienna (LIST_TEXT)
+    [0xE8, 0x9F, 0x27], // gold ochre (ACCENT)
+    [0xF5, 0xD6, 0xB3], // washi cream (CANVAS_BACKGROUND)
+    [0xFA, 0xEB, 0xD7], // bright washi
+    [0x1E, 0x2F, 0x44], // deep aizome indigo
+    [0x35, 0x52, 0x73], // prussian blue
+    [0x6B, 0x8E, 0xA4], // mist blue
+    [0x8E, 0x29, 0x1E], // dark beni crimson
+    [0xC6, 0x43, 0x2B], // shu vermilion
+    [0x2E, 0x47, 0x32], // pine green
+    [0x5D, 0x77, 0x51], // moss green
+    [0x7A, 0x72, 0x67], // warm stone grey
+];
+pub const COVER_DITHER: f32 = 14.0;
 pub const COVER_SATURATION: f32 = 1.18;
 pub const COVER_CONTRAST: f32 = 1.12;
 pub const COVER_INSET: i32 = SEEK_INSET;

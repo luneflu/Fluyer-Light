@@ -209,7 +209,7 @@ impl CoverArt {
         &mut self,
         w: i32,
         h: i32,
-        colors: usize,
+        palette: &[[u8; 3]],
         dither: f32,
         saturation: f32,
         contrast: f32,
@@ -217,7 +217,7 @@ impl CoverArt {
         let (w, h) = (w.max(1), h.max(1));
         if self.cached_size != (w, h) {
             self.cached_px =
-                stylize_cover(&self.src, w as u32, h as u32, colors, dither, saturation, contrast);
+                stylize_cover(&self.src, w as u32, h as u32, palette, dither, saturation, contrast);
             self.cached_size = (w, h);
         }
         &self.cached_px
@@ -389,13 +389,13 @@ fn decode_cover(data: &[u8]) -> Option<CoverArt> {
     Some(CoverArt { src, cached_size: (0, 0), cached_px: Vec::new() })
 }
 
-/// Triangle downsample -> contrast/saturation boost -> median-cut palette
-/// -> 4x4 Bayer ordered dither.
+/// Triangle downsample -> contrast/saturation boost -> 4x4 Bayer dither
+/// snapped to fixed pigment `palette` (weighted perceptual RGB distance).
 fn stylize_cover(
     src: &image::RgbImage,
     w: u32,
     h: u32,
-    colors: usize,
+    palette: &[[u8; 3]],
     dither: f32,
     saturation: f32,
     contrast: f32,
@@ -403,20 +403,6 @@ fn stylize_cover(
     let resized = image::imageops::resize(src, w, h, image::imageops::FilterType::Triangle);
     let raw = resized.as_raw();
     let n = (w * h) as usize;
-
-    let mut rgb = Vec::with_capacity(n);
-    for i in 0..n {
-        let (r, g, b) = (raw[i * 3] as f32, raw[i * 3 + 1] as f32, raw[i * 3 + 2] as f32);
-        let luma = 0.299 * r + 0.587 * g + 0.114 * b;
-        let boost = |v: f32| {
-            let s = luma + (v - luma) * saturation;
-            ((s - 128.0) * contrast + 128.0).clamp(0.0, 255.0) as u8
-        };
-        rgb.push([boost(r), boost(g), boost(b)]);
-    }
-
-    let mut sample = rgb.clone();
-    let palette = median_cut(&mut sample, colors);
 
     const BAYER: [[f32; 4]; 4] = [
         [-0.46875, 0.03125, -0.34375, 0.15625],
@@ -429,21 +415,25 @@ fn stylize_cover(
     let wu = w as usize;
     for y in 0..h as usize {
         for x in 0..wu {
-            let p = rgb[y * wu + x];
+            let i = (y * wu + x) * 3;
+            let (r, g, b) = (raw[i] as f32, raw[i + 1] as f32, raw[i + 2] as f32);
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b;
             let d = BAYER[y & 3][x & 3] * dither;
-            let tr = (p[0] as f32 + d).clamp(0.0, 255.0) as i32;
-            let tg = (p[1] as f32 + d).clamp(0.0, 255.0) as i32;
-            let tb = (p[2] as f32 + d).clamp(0.0, 255.0) as i32;
+            let tone = |v: f32| {
+                let s = luma + (v - luma) * saturation;
+                ((s - 128.0) * contrast + 128.0 + d).clamp(0.0, 255.0) as i32
+            };
+            let (tr, tg, tb) = (tone(r), tone(g), tone(b));
             let best = palette
                 .iter()
                 .min_by_key(|c| {
                     let dr = tr - c[0] as i32;
                     let dg = tg - c[1] as i32;
                     let db = tb - c[2] as i32;
-                    dr * dr + dg * dg + db * db
+                    2 * dr * dr + 4 * dg * dg + 3 * db * db
                 })
                 .copied()
-                .unwrap_or(p);
+                .unwrap_or([tr as u8, tg as u8, tb as u8]);
             out.push(
                 0xFF00_0000
                     | ((best[0] as u32) << 16)
@@ -453,54 +443,6 @@ fn stylize_cover(
         }
     }
     out
-}
-
-fn median_cut(pixels: &mut [[u8; 3]], max_colors: usize) -> Vec<[u8; 3]> {
-    if pixels.is_empty() {
-        return Vec::new();
-    }
-    let mut boxes: Vec<(usize, usize)> = vec![(0, pixels.len())];
-    while boxes.len() < max_colors {
-        let Some((bi, axis)) = boxes
-            .iter()
-            .enumerate()
-            .filter(|(_, &(s, e))| e - s > 1)
-            .filter_map(|(i, &(s, e))| {
-                let (mut mn, mut mx) = ([255u8; 3], [0u8; 3]);
-                for p in &pixels[s..e] {
-                    for c in 0..3 {
-                        mn[c] = mn[c].min(p[c]);
-                        mx[c] = mx[c].max(p[c]);
-                    }
-                }
-                let spans = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
-                let (ax, &span) = spans.iter().enumerate().max_by_key(|&(_, v)| v)?;
-                (span > 0).then_some((i, ax, (e - s) * span as usize))
-            })
-            .max_by_key(|&(_, _, score)| score)
-            .map(|(i, ax, _)| (i, ax))
-        else {
-            break;
-        };
-        let (s, e) = boxes.swap_remove(bi);
-        let mid = (s + e) / 2;
-        pixels[s..e].select_nth_unstable_by_key(mid - s, |p| p[axis]);
-        boxes.push((s, mid));
-        boxes.push((mid, e));
-    }
-    boxes
-        .into_iter()
-        .map(|(s, e)| {
-            let (mut r, mut g, mut b) = (0u64, 0u64, 0u64);
-            let n = (e - s) as u64;
-            for p in &pixels[s..e] {
-                r += p[0] as u64;
-                g += p[1] as u64;
-                b += p[2] as u64;
-            }
-            [(r / n) as u8, (g / n) as u8, (b / n) as u8]
-        })
-        .collect()
 }
 
 fn parse_lyrics(raw: &str) -> Vec<LyricLine> {
