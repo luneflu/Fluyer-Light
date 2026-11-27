@@ -53,9 +53,9 @@ impl ListView {
         self.row_h() + self.gap
     }
 
-    /// Rows that fit a viewport of `h` design px.
+    /// Rows that fit a viewport of `h` design px, minus the top inset.
     pub fn visible(&self, h: i32) -> usize {
-        (h / self.stride().max(1)).max(0) as usize
+        ((h - self.pad_y) / self.stride().max(1)).max(0) as usize
     }
 
     fn inner_x(&self, area: Rect) -> i32 {
@@ -69,7 +69,7 @@ impl ListView {
     fn row(&self, i: usize, scroll: usize, area: Rect) -> Rect {
         Rect::new(
             self.inner_x(area),
-            area.y + (i - scroll) as i32 * self.stride(),
+            area.y + self.pad_y + (i - scroll) as i32 * self.stride(),
             self.row_width(area),
             self.row_h(),
         )
@@ -106,7 +106,7 @@ impl View for ListView {
         if at.0 < self.inner_x(area) || at.0 >= self.inner_x(area) + self.row_width(area) {
             return None;
         }
-        let dy = at.1 - area.y;
+        let dy = at.1 - area.y - self.pad_y;
         if dy < 0 {
             return None;
         }

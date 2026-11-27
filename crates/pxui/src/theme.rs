@@ -64,13 +64,13 @@ pub const PLAYING_RAMP: [Color; 256] = ramp(
 /// nearest-upscales the whole frame by this. One knob, no per-widget scaling.
 pub const SCALE: i32 = 4;
 
-pub const BAR_PADDING: i32 = 8;
-pub const BAR_GAP: i32 = 8;
+pub const BAR_PADDING: i32 = 4;
+pub const BAR_GAP: i32 = 4;
 pub const SEEK_HEIGHT: i32 = 8;
 /// Transport button box side: one box plate, 1 art px = 1 design px.
 pub const TRANSPORT_SIZE: i32 = boxes::FLAT_W;
 pub const BAR_HEIGHT: i32 = BAR_PADDING + SEEK_HEIGHT + BAR_GAP + TRANSPORT_SIZE + BAR_PADDING;
 
-pub const LIST_PADDING_X: i32 = 8;
-pub const LIST_PADDING_Y: i32 = 0;
-pub const LIST_ROW_GAP: i32 = 8;
+pub const LIST_PADDING_X: i32 = 4;
+pub const LIST_PADDING_Y: i32 = 4;
+pub const LIST_ROW_GAP: i32 = 4;

@@ -25,9 +25,9 @@ RAMPS grey -> colour, dark -> light, stops [0,40,110,180,255]
   LIST_RAMP    B48048 B48048 DBB083 E8C196 F7D0A7   // flat rows
   ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   // raised: buttons + active row
   PLAYING_RAMP 271105 271105 41200E 502813 5F3119   // now-playing plate + seek trough
-SCALE 2 (buffer upscale, applied by the presenter)  BAR_PAD 8  BAR_GAP 8
+SCALE 2 (buffer upscale, applied by the presenter)  BAR_PAD 4  BAR_GAP 4
 SEEK_H 8  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
-LIST_PAD_X 24  LIST_PAD_Y 0  LIST_GAP 24
+LIST_PAD_X 4  LIST_PAD_Y 4  LIST_GAP 4
 ```
 Reskin a surface by editing that ramp's colour list — the sprites are greyscale, so `flat.png`/`raised.png` inherit any palette. `flat.png` has no black, so its `0` stop is unused (repeat the darkest colour). Text and icons are flat tints (`Text::fg`, `Image::fg`), never ramped.
 
@@ -39,7 +39,7 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 - `text.rs Text { text, scale, fg, wood }` — direct-data; owns its `String`, measures via the baked atlas; solid ink or bevel-wood sprite.
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
-- `list.rs ListView { children: Vec<Box<dyn View>>, id_base, scroll, selected, playing }` — positions/clips/scrolls child rows, answers a visible row `i` with `Hit(id_base+i)`. Per-row state: inactive = `LIST_RAMP` flat + `LIST_TEXT` ink, playing = `PLAYING_RAMP` flat + `ACCENT` ink, active = `ACTIVE_RAMP` raised + `FOREGROUND` ink. Ink goes through `View::set_fg`, so the list tints children without knowing their type.
+- `list.rs ListView { children: Vec<Box<dyn View>>, id_base, scroll, selected, playing, pad_x, pad_y, gap }` — `pad_y` insets the list top (and bottom capacity)/hit test, `row_h = ink + 2*pad_y`; positions/clips/scrolls child rows, answers a visible row `i` with `Hit(id_base+i)`. Per-row state: inactive = `LIST_RAMP` flat + `LIST_TEXT` ink, playing = `PLAYING_RAMP` flat + `ACCENT` ink, active = `ACTIVE_RAMP` raised + `FOREGROUND` ink. Ink goes through `View::set_fg`, so the list tints children without knowing their type.
 - `art.rs` — `BOX_CAP = 5`, `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`.
 - `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `PLAYING_RAMP` flat plate, `ACCENT` fill inset 2 px so the bevel shows; `frac_at(x)` routes clicks.
 
