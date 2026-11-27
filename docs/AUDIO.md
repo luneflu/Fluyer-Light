@@ -4,7 +4,8 @@ One flat surface, seconds in/out. No UI, no app model, no winit.
 
 ```rust
 fluyer_audio::init() -> bool
-play(&str) -> bool          toggle()          seek(f64 seconds) -> bool
+play(&str) -> bool          set_next(Option<&str>)  take_advanced() -> bool
+toggle()                    seek(f64 seconds) -> bool
 is_playing() -> bool        progress() -> (pos, len)          quit()
 ```
 
@@ -27,7 +28,7 @@ is_playing() -> bool        progress() -> (pos, len)          quit()
 - `periodSizeInMilliseconds = 50`: music, not a DAW. A long period means fewer
   callbacks; measured ~0.3-0.5% CPU for FLAC playback (device at 44.1k). This is
   decode cost, not resampling — a native-rate device adds ~0.15%.
-- Loop-on-EOF: the callback seeks to 0 and refills the tail of the period.
+- Gapless EOF: `set_next` pre-opens `g_next_dec` off the audio thread; at EOF `data_cb` swaps `g_dec = g_next_dec` and fills the tail of the period with zero gap, deferring `ma_decoder_uninit` of the old decoder to `take_advanced()` on the UI thread.
 
 ## Traps
 - The device opens in `init()`, not on first `play()`. Cheap, but it keeps an

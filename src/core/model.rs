@@ -6,7 +6,7 @@
 // stays a track index so a playing track survives a query change.
 
 use crate::core::library::Library;
-use crate::core::player::Player;
+use crate::core::player::{Player, Poll};
 
 pub struct Model {
     pub library: Library,
@@ -93,6 +93,7 @@ impl Model {
             .and_then(|p| self.view.iter().position(|&i| self.library.path(i) == Some(p)))
             .or(if self.view.is_empty() { None } else { Some(0) });
         self.clamp_offset();
+        self.queue_next();
     }
 
     /// Rows currently listed (filtered).
@@ -134,6 +135,7 @@ impl Model {
         }
         .or(if self.view.is_empty() { None } else { Some(0) });
         self.clamp_offset();
+        self.queue_next();
         true
     }
 
@@ -217,16 +219,12 @@ impl Model {
                 self.player.seek_frac(f);
                 Changed::Progress
             }
-            Action::Tick => {
-                let switched = self.player.poll();
-                if switched {
-                    Changed::Full
-                } else if self.player.playing {
-                    Changed::Progress
-                } else {
-                    Changed::Nothing
-                }
-            }
+            Action::Tick => match self.player.poll() {
+                Poll::Advanced => self.on_advanced(),
+                Poll::Ended => self.play_next(),
+                Poll::Same if self.player.playing => Changed::Progress,
+                Poll::Same => Changed::Nothing,
+            },
         }
     }
 
@@ -244,10 +242,49 @@ impl Model {
         true
     }
 
+    fn next_track(&self) -> Option<usize> {
+        let n = self.len();
+        if n == 0 {
+            return None;
+        }
+        let next_view = match self.playing_view() {
+            Some(v) => (v + 1) % n,
+            None => 0,
+        };
+        self.track_index(next_view)
+    }
+
+    fn queue_next(&self) {
+        if self.player.current.is_none() {
+            return;
+        }
+        let path = self.next_track().and_then(|t| self.library.path(t));
+        self.player.set_next(path);
+    }
+
+    fn on_advanced(&mut self) -> Changed {
+        if let Some(track) = self.next_track() {
+            self.player.current = Some(track);
+        }
+        self.queue_next();
+        Changed::Full
+    }
+
+    fn play_next(&mut self) -> Changed {
+        if let Some(track) = self.next_track() {
+            if let Some(path) = self.library.path(track).map(str::to_owned) {
+                self.player.play(track, &path);
+                self.queue_next();
+            }
+        }
+        Changed::Full
+    }
+
     fn play_selected(&mut self) -> Changed {
         let Some((track, path)) = self.selected_path() else { return Changed::Nothing };
         let path = path.to_owned();
         let ok = self.player.play(track, &path);
+        self.queue_next();
         let (_, len) = self.player.progress();
         println!("play {ok}: {path} ({len:.1}s)");
         Changed::Full

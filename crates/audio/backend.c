@@ -1,8 +1,8 @@
 /* backend: the `au_*` surface from src/lib.rs. miniaudio only: one device + one
    decoder for every OS; the decoder is configured to the device's own rate so the
    common case is bit-perfect. Decode runs straight in the audio callback, no
-   worker thread, no ring buffer. Files loop: EOF seeks to 0 and refills the
-   remainder of the period. */
+   worker thread, no ring buffer. At EOF, `g_playing` clears and silence pads
+   the tail so the UI advances to the next track. */
 
 #define MA_NO_ENCODING
 #define MA_NO_RESOURCE_MANAGER
@@ -15,25 +15,38 @@
 #include <string.h>
 
 static ma_device g_dev;
-static ma_decoder g_dec;
+static ma_decoder g_dec, g_next_dec, g_old_dec;
 static ma_mutex g_lock;
-static int g_dev_ready, g_loaded, g_playing;
+static int g_dev_ready, g_loaded, g_playing, g_next_ready, g_old_ready, g_advanced;
 static ma_uint32 g_rate = 48000, g_ch = 2;
 
-/* Audio thread: pull from the decoder, loop at EOF, pad with silence. */
+/* Audio thread: pull from the decoder, swap pre-opened next decoder gaplessly at
+   EOF, or stop and pad with silence. */
 static void data_cb(ma_device *d, void *out, const void *in, ma_uint32 frames) {
   (void)d;
   (void)in;
   float *o = (float *)out;
   ma_uint64 got = 0;
   ma_mutex_lock(&g_lock);
-  if (g_loaded) {
+  if (g_loaded && g_playing) {
     ma_decoder_read_pcm_frames(&g_dec, o, frames, &got);
     if (got < frames) {
-      ma_decoder_seek_to_pcm_frame(&g_dec, 0);
-      ma_uint64 more = 0;
-      ma_decoder_read_pcm_frames(&g_dec, o + got * g_ch, frames - got, &more);
-      got += more;
+      if (g_next_ready) {
+        if (!g_old_ready) {
+          g_old_dec = g_dec;
+          g_old_ready = 1;
+        } else {
+          ma_decoder_uninit(&g_dec);
+        }
+        g_dec = g_next_dec;
+        g_next_ready = 0;
+        g_advanced = 1;
+        ma_uint64 more = 0;
+        ma_decoder_read_pcm_frames(&g_dec, o + got * g_ch, frames - got, &more);
+        got += more;
+      } else {
+        g_playing = 0;
+      }
     }
   }
   ma_mutex_unlock(&g_lock);
@@ -64,14 +77,55 @@ int au_init(void) {
 }
 
 static int unload(void) {
+  ma_decoder d, n, o;
+  int hd, hn, ho;
   ma_mutex_lock(&g_lock);
-  if (g_loaded) {
-    ma_decoder_uninit(&g_dec);
-    g_loaded = 0;
-  }
+  d = g_dec; hd = g_loaded; g_loaded = 0;
+  n = g_next_dec; hn = g_next_ready; g_next_ready = 0;
+  o = g_old_dec; ho = g_old_ready; g_old_ready = 0;
+  g_advanced = 0;
   g_playing = 0;
   ma_mutex_unlock(&g_lock);
+  if (hd) ma_decoder_uninit(&d);
+  if (hn) ma_decoder_uninit(&n);
+  if (ho) ma_decoder_uninit(&o);
   return 1;
+}
+
+void au_set_next(const char *path) {
+  if (!g_dev_ready) return;
+  ma_decoder next;
+  int has = 0;
+  if (path && path[0]) {
+    ma_decoder_config dcfg = ma_decoder_config_init(ma_format_f32, g_ch, g_rate);
+    has = (ma_decoder_init_file(path, &dcfg, &next) == MA_SUCCESS);
+  }
+  ma_decoder old_n, old_o;
+  int hn, ho;
+  ma_mutex_lock(&g_lock);
+  old_n = g_next_dec; hn = g_next_ready;
+  old_o = g_old_dec; ho = g_old_ready; g_old_ready = 0;
+  if (has) {
+    g_next_dec = next;
+    g_next_ready = 1;
+  } else {
+    g_next_ready = 0;
+  }
+  ma_mutex_unlock(&g_lock);
+  if (hn) ma_decoder_uninit(&old_n);
+  if (ho) ma_decoder_uninit(&old_o);
+}
+
+int au_take_advanced(void) {
+  ma_decoder old_o;
+  int adv, ho;
+  ma_mutex_lock(&g_lock);
+  adv = g_advanced;
+  g_advanced = 0;
+  old_o = g_old_dec; ho = g_old_ready; g_old_ready = 0;
+  ma_mutex_unlock(&g_lock);
+  if (ho) ma_decoder_uninit(&old_o);
+  return adv;
 }
 
 int au_play(const char *path) {

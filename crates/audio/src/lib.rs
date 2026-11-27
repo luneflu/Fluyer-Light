@@ -7,6 +7,8 @@ use std::ffi::{c_char, c_double, c_float, c_int, CString};
 extern "C" {
     fn au_init() -> c_int;
     fn au_play(path: *const c_char) -> c_int;
+    fn au_set_next(path: *const c_char);
+    fn au_take_advanced() -> c_int;
     fn au_toggle() -> c_int;
     fn au_playing() -> c_int;
     fn au_pos() -> c_double;
@@ -26,6 +28,19 @@ pub fn play(path: &str) -> bool {
         return false;
     };
     unsafe { au_play(c.as_ptr()) != 0 }
+}
+
+/// Pre-open `path` for gapless transition at EOF (None clears).
+pub fn set_next(path: Option<&str>) {
+    match path.and_then(|p| CString::new(p).ok()) {
+        Some(c) => unsafe { au_set_next(c.as_ptr()) },
+        None => unsafe { au_set_next(std::ptr::null()) },
+    }
+}
+
+/// True once after the audio callback gaplessly switched to the queued track.
+pub fn take_advanced() -> bool {
+    unsafe { au_take_advanced() != 0 }
 }
 
 pub fn toggle() {

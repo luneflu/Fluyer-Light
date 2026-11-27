@@ -2,6 +2,11 @@
 
 use fluyer_audio as audio;
 
+pub enum Poll {
+    Same,
+    Advanced,
+    Ended,
+}
 pub struct Player {
     pub current: Option<usize>, // index of the loaded track, not the list cursor
     pub playing: bool,
@@ -21,6 +26,10 @@ impl Player {
         self.current = Some(index);
         self.playing = audio::is_playing();
         ok
+    }
+
+    pub fn set_next(&self, path: Option<&str>) {
+        audio::set_next(path);
     }
 
     /// Resume/pause; returns false when nothing is loaded yet.
@@ -43,14 +52,19 @@ impl Player {
         audio::progress()
     }
 
-    /// Poll the backend; returns true when the drawn state changed.
-    pub fn poll(&mut self) -> bool {
+    /// Poll the backend; returns `Poll::Advanced` on gapless switch, `Poll::Ended` at EOF.
+    pub fn poll(&mut self) -> Poll {
+        let adv = audio::take_advanced();
         let playing = audio::is_playing();
-        if playing == self.playing {
-            return false;
-        }
+        let ended = self.playing && !playing;
         self.playing = playing;
-        true
+        if adv {
+            Poll::Advanced
+        } else if ended {
+            Poll::Ended
+        } else {
+            Poll::Same
+        }
     }
 
     pub fn quit(&self) {
