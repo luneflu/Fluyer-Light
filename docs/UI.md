@@ -26,7 +26,7 @@ RAMPS grey -> colour, dark -> light, stops [0,40,110,180,255]
   ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   // raised: buttons + active row
   PLAYING_RAMP 271105 271105 41200E 502813 5F3119   // now-playing plate + seek trough
 SCALE 2 (buffer upscale, applied by the presenter)  BAR_PAD 4  BAR_GAP 4
-SEEK_H 8  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
+SEEK_H 4  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
 LIST_PAD_X 4  LIST_PAD_Y 4  LIST_GAP 4
 ```
 Reskin a surface by editing that ramp's colour list — the sprites are greyscale, so `flat.png`/`raised.png` inherit any palette. `flat.png` has no black, so its `0` stop is unused (repeat the darkest colour). Text and icons are flat tints (`Text::fg`, `Image::fg`), never ramped.
