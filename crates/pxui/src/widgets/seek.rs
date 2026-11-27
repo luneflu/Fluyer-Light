@@ -14,8 +14,10 @@ pub struct SeekBar {
     pub id: u64,
 }
 
-/// Progress fill sits inside the plate's bevel, so it does not cover it.
-const BOX_INSET: i32 = 2;
+/// Progress fill is inset vertically only. Horizontally it runs from the track
+/// start, so the bar length matches `progress_px` exactly (an x inset made it
+/// read 2 px short).
+const BOX_INSET: i32 = 1;
 
 impl SeekBar {
     pub fn progress_px(&self) -> i32 {
@@ -44,7 +46,7 @@ impl View for SeekBar {
         if wpx > 0 {
             let r = self.rect;
             cv.fill(
-                Rect::new(r.x + BOX_INSET, r.y + BOX_INSET, wpx - 2 * BOX_INSET, r.h - 2 * BOX_INSET),
+                Rect::new(r.x, r.y + BOX_INSET, wpx, r.h - 2 * BOX_INSET),
                 ACCENT,
             );
         }
