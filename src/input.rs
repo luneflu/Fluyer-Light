@@ -10,6 +10,9 @@ pub enum Key {
     Down,
     Enter,
     Space,
+    Backspace,
+    /// A printable character (already filtered by the shell).
+    Char(char),
     Other,
 }
 

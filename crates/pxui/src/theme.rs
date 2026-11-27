@@ -16,6 +16,20 @@ pub const ACCENT: Color = rgb(0xE8, 0x9F, 0x27);
 /// Inactive list row text.
 pub const LIST_TEXT: Color = rgb(0xB4, 0x80, 0x48);
 
+// Search input (`widgets/input.rs`). Well is `LIST_RAMP` in both states; only
+// ink and the focus ring change.
+/// Muted mid-brown placeholder ("Search...").
+pub const INPUT_PLACEHOLDER: Color = rgb(0x8F, 0x4B, 0x21);
+/// Typed text: the darkest espresso stop.
+pub const INPUT_TEXT: Color = rgb(0x27, 0x11, 0x05);
+/// Focus ring + block cursor.
+pub const INPUT_BORDER_FOCUS: Color = rgb(0x6C, 0x32, 0x0F);
+pub const INPUT_CURSOR: Color = INPUT_BORDER_FOCUS;
+pub const INPUT_HEIGHT: i32 = 24;
+/// Gap between the field well and its slot edges.
+pub const INPUT_MARGIN: i32 = 4;
+pub const INPUT_PADDING: i32 = 4;
+
 // Palettes for the baked box art (`assets/box/*.png` are greyscale ramps).
 // A sprite's own grey level picks the slot, so flat/raised keep their shading
 // and inherit the colour scheme. Colours run dark -> light, one per stop.

@@ -4,7 +4,7 @@
 
 use crate::core::library;
 use crate::core::model::{Action, Changed, Model};
-use crate::input::{Event, Key};
+use crate::input::{Event, Key, Mods};
 
 use crate::ui::view::{self, Ui};
 use fluyer_pxui::gfx::{Canvas, Rect};
@@ -34,9 +34,7 @@ impl App {
         let tracks = library::scan(&music.to_string_lossy());
         println!("{} audio files in {}", tracks.len(), music.display());
         let model = Model::new(tracks);
-        let labels: Vec<&str> =
-            model.tracks.iter().map(|p| library::label(p)).collect();
-        let ui = view::build(&labels);
+        let ui = view::build(&model.tracks, &model.view);
         let mut app = Self { model, ui, w, h, inset: 0, wheel_accum: 0.0 };
         if !app.model.player.init() {
             println!("audio: engine init failed");
@@ -100,6 +98,7 @@ impl App {
                 Action::Step(1)
             }
             view::ID_SEEK => Action::Seek(view::seek_frac(self.area(), x)),
+            view::ID_INPUT => return Action::Tick, // focus only; nothing to play
             n if n >= view::ROW_BASE && n < view::ROW_BASE + self.model.len() as u64 => {
                 Action::Select((n - view::ROW_BASE) as usize)
             }
@@ -107,17 +106,70 @@ impl App {
         }
     }
 
+    /// Text keys go to the search field when it holds focus. Returns true when
+    /// the event was consumed.
+    fn search_key(&mut self, key: Key, mods: Mods) -> bool {
+        if !self.ui.input.focused {
+            return false;
+        }
+        match key {
+            Key::Char(c) => self.ui.input.push(c),
+            Key::Backspace => self.ui.input.backspace(),
+            Key::Escape => {
+                self.ui.input.clear();
+                self.ui.input.set_focused(false);
+            }
+            Key::Enter => {
+                self.ui.input.set_focused(false);
+                self.apply_query();
+                self.after(Action::Play);
+                return true;
+            }
+            Key::Q if mods.cmd => return false,
+            _ => return true, // swallow Up/Down/Space while typing
+        }
+        self.apply_query();
+        true
+    }
+
+    /// Push the field text into the filter and rebuild rows if it changed.
+    fn apply_query(&mut self) {
+        if self.model.set_query(&self.ui.input.text) {
+            self.ui.sync(&self.model.tracks, &self.model.view);
+            self.remap();
+        }
+    }
+
+    fn after(&mut self, action: Action) -> Outcome {
+        match self.model.update(action) {
+            Changed::Nothing => Outcome::Idle,
+            Changed::Progress => Outcome::Progress,
+            Changed::Full => {
+                if matches!(action, Action::Move(_)) {
+                    self.reveal_cursor();
+                }
+                Outcome::Redraw
+            }
+            Changed::Quit => Outcome::Quit,
+        }
+    }
+
     pub fn handle(&mut self, ev: Event) -> Outcome {
         let action = match ev {
-            Event::Key { key, mods } => match key {
-                Key::Escape => Action::Quit,
-                Key::Q if mods.cmd => Action::Quit,
-                Key::Up => Action::Move(-1),
-                Key::Down => Action::Move(1),
-                Key::Enter => Action::Play,
-                Key::Space => Action::Toggle,
-                _ => return Outcome::Idle,
-            },
+            Event::Key { key, mods } => {
+                if self.search_key(key, mods) {
+                    return Outcome::Redraw;
+                }
+                match key {
+                    Key::Escape => Action::Quit,
+                    Key::Q if mods.cmd => Action::Quit,
+                    Key::Up => Action::Move(-1),
+                    Key::Down => Action::Move(1),
+                    Key::Enter => Action::Play,
+                    Key::Space => Action::Toggle,
+                    _ => return Outcome::Idle,
+                }
+            }
             Event::Wheel { rows, pixels } => {
                 // Pixel scroll: a trackpad sends px directly, a wheel notch is a
                 // third of a row. Accumulate so sub-pixel deltas are not lost.
@@ -137,8 +189,15 @@ impl App {
             }
             Event::Tick => Action::Tick,
             Event::MouseDown { x, y } => match view::hit(&self.ui, self.area(), x, y) {
-                Some(Hit(id)) => self.dispatch(id, x),
-                None => return Outcome::Idle,
+                Some(Hit(id)) => {
+                    // Focus follows the click: only the search field keeps it.
+                    self.ui.input.set_focused(id == view::ID_INPUT);
+                    self.dispatch(id, x)
+                }
+                None => {
+                    self.ui.input.set_focused(false);
+                    return Outcome::Redraw;
+                }
             },
             Event::MouseUp => {
                 let any_down =

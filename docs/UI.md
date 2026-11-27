@@ -23,6 +23,7 @@ RAMPS grey -> colour, dark -> light, stops [0,40,110,180,255]
   ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   // raised: buttons + active row
   PLAYING_RAMP 271105 271105 41200E 502813 5F3119   // now-playing plate + seek trough
 SCALE 2 (buffer upscale, applied by the presenter)  BOX_PX 16  BAR_PAD 4  BAR_GAP 4
+INPUT_H 24  INPUT_MARGIN 4  INPUT_PAD 4
 SEEK_H 4  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
 LIST_PAD_X 4  LIST_PAD_Y 4  LIST_GAP 4
 ```
@@ -34,6 +35,7 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 ## Widgets (`pxui/src/widgets/`, one file each)
 - `view.rs` — `View` trait, `Ctx` (animation hook), `Hit`.
 - `text.rs Text { text, scale, fg, wood, max_w }` — direct-data; owns its `String`; `max_w` (set by containers via `View::set_max_width`) ellipsises to `font::fit_text` into a cached `shown` string, so only a relabel/resize re-measures. Solid ink or bevel-wood sprite.
+- `input.rs Input { id, text, placeholder, focused }` — single-line search field: `LIST_RAMP` well inset by `INPUT_MARGIN`, placeholder `INPUT_PLACEHOLDER`, typed ink `INPUT_TEXT`, focus ring + always-on block cursor in `INPUT_BORDER_FOCUS`. No blink (instant). `hit` = whole slot; the app owns key mapping and filtering.
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
 - `list.rs ListView { children: Vec<Box<dyn View>>, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — `scroll` is a pixel offset (`row_y = area.y + pad_y + i*stride - scroll`), `pad_y` insets the list top (and bottom capacity)/hit test, `row_h = ink + 2*pad_y`; positions/clips/scrolls child rows, answers a visible row `i` with `Hit(id_base+i)`. Per-row state: inactive = `LIST_RAMP` flat + `LIST_TEXT` ink, playing = `PLAYING_RAMP` flat + `ACCENT` ink, active = `ACTIVE_RAMP` raised + `FOREGROUND` ink. Ink goes through `View::set_fg`, so the list tints children without knowing their type.
@@ -51,8 +53,9 @@ layout::column(area, &tracks, gap, pad, &mut out)
 
 ## Composition (app side, `src/ui/`)
 - `app.rs` maps `Changed::Progress` to `Outcome::Progress` -> `draw_progress`, so a playing tick repaints only the seek strip (canvas dirty rect drives the presenter magnify).
+- `Model::set_query(&str)` refilters into `Model::view` (track indices); list rows are rebuilt by `Ui::sync`. `player.current` stays a track index, so playback survives a query change.
 - `Model::set_viewport(list_h, stride)` + `Action::Scroll(px)`: wheel moves the list by pixels, `Action::Move` still snaps per row via `reveal`. `view::list_metrics(ui, area)` feeds the viewport.
-- `view.rs` owns the retained `Ui` tree and declares the flex tree in three consts: `SCREEN` (list `Flex(1)` + bar `Fixed(BAR_HEIGHT)`), `BAR` (seek + transport row), `TRANSPORT` (name `Flex(1)` + three square buttons). `areas(area) -> Rects { list, bar, seek, name, buttons }` is the only place rects exist, and `hit`/`render`/`seek_frac` all call it — no rect maths in the binary, no stored rects.
+- `view.rs` owns the retained `Ui` tree and declares the flex tree in three consts: `SCREEN` (search `Fixed(INPUT_HEIGHT)` + list `Flex(1)` + bar `Fixed(BAR_HEIGHT)`), `BAR` (seek + transport row), `TRANSPORT` (name `Flex(1)` + three square buttons). `areas(area) -> Rects { input, list, bar, seek, name, buttons }` is the only place rects exist, and `hit`/`render`/`seek_frac` all call it — no rect maths in the binary, no stored rects.
 - `build(&labels)` once; `visible_rows(&Ui, area)` derives the list capacity; `render(&mut Ui, &Model, area, &mut Canvas, &Ctx)` projects model state each frame (`playing`/`selected` rows raised; track name on a flat plate inset by `BAR_GAP`); `render_progress` repaints only the seek strip.
 - `app.rs` keeps just the window box (`w`, `h`, `inset`) and builds `area = Rect::new(0, inset, w, h - inset)` on demand.
 

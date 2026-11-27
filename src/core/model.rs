@@ -1,13 +1,20 @@
 // model: the app's semantic state and the actions that change it. No pixels, no
 // geometry, no OS. A UI projects this; it never owns it.
+//
+// `tracks` is the library; `view` is the filtered index list the list widget
+// shows, so every cursor/scroll index below is a *view* index. `player.current`
+// stays a track index so a playing track survives a query change.
 
+use crate::core::library;
 use crate::core::player::Player;
 
 pub struct Model {
     pub tracks: Vec<String>,
-    pub selected: Option<usize>, // list cursor
+    pub view: Vec<usize>,        // filtered indices into `tracks`
+    pub selected: Option<usize>, // list cursor; index into `view`
     pub offset: i32,             // scroll offset in pixels
     limit: i32,                  // max offset; the UI owns the geometry
+    query: String,
     pub player: Player,
 }
 
@@ -36,12 +43,66 @@ pub enum Changed {
 
 impl Model {
     pub fn new(tracks: Vec<String>) -> Self {
-        let selected = if tracks.is_empty() { None } else { Some(0) };
-        Self { tracks, selected, offset: 0, limit: 0, player: Player::new() }
+        let view: Vec<usize> = (0..tracks.len()).collect();
+        let selected = if view.is_empty() { None } else { Some(0) };
+        Self {
+            tracks,
+            view,
+            selected,
+            offset: 0,
+            limit: 0,
+            query: String::new(),
+            player: Player::new(),
+        }
     }
 
+    /// Rows currently listed (filtered).
     pub fn len(&self) -> usize {
-        self.tracks.len()
+        self.view.len()
+    }
+
+    pub fn track(&self, view_i: usize) -> Option<&String> {
+        self.tracks.get(*self.view.get(view_i)?)
+    }
+
+    /// Track index of a view row.
+    pub fn track_index(&self, view_i: usize) -> Option<usize> {
+        self.view.get(view_i).copied()
+    }
+
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// Case-insensitive filter on the track label. Returns true when the view
+    /// changed (the caller rebuilds rows and remaps scroll).
+    pub fn set_query(&mut self, q: &str) -> bool {
+        if self.query == q {
+            return false;
+        }
+        let keep = self.selected.and_then(|i| self.view.get(i).copied());
+        self.query = q.to_string();
+        let needle = q.to_lowercase();
+        self.view = (0..self.tracks.len())
+            .filter(|&i| {
+                needle.is_empty()
+                    || library::label(&self.tracks[i]).to_lowercase().contains(&needle)
+            })
+            .collect();
+        // Keep the cursor on the same track when it survived the filter.
+        self.selected = match keep {
+            Some(t) => self.view.iter().position(|&i| i == t),
+            None => None,
+        }
+        .or(if self.view.is_empty() { None } else { Some(0) });
+        self.clamp_offset();
+        true
+    }
+
+    /// Position in `view` of the playing track, if it is listed.
+    pub fn playing_view(&self) -> Option<usize> {
+        let cur = self.player.current?;
+        self.view.iter().position(|&i| i == cur)
     }
 
     /// Largest offset the list can scroll to. The UI derives it from the
@@ -65,9 +126,10 @@ impl Model {
         self.player.current.and_then(|i| self.tracks.get(i))
     }
 
+    /// (track index, path) of the cursor row.
     pub fn selected_path(&self) -> Option<(usize, &String)> {
-        let i = self.selected?;
-        Some((i, self.tracks.get(i)?))
+        let track = self.track_index(self.selected?)?;
+        Some((track, self.tracks.get(track)?))
     }
 
     pub fn update(&mut self, a: Action) -> Changed {
@@ -94,7 +156,7 @@ impl Model {
                 if n == 0 {
                     return Changed::Nothing;
                 }
-                let cur = self.player.current.or(self.selected).unwrap_or(0) as i32;
+                let cur = self.playing_view().or(self.selected).unwrap_or(0) as i32;
                 let next = (cur + d).clamp(0, n - 1) as usize;
                 self.selected = Some(next);
                 self.play_selected()
@@ -145,9 +207,9 @@ impl Model {
     }
 
     fn play_selected(&mut self) -> Changed {
-        let Some((i, path)) = self.selected_path() else { return Changed::Nothing };
+        let Some((track, path)) = self.selected_path() else { return Changed::Nothing };
         let path = path.clone();
-        let ok = self.player.play(i, &path);
+        let ok = self.player.play(track, &path);
         let (_, len) = self.player.progress();
         println!("play {ok}: {path} ({len:.1}s)");
         Changed::Full

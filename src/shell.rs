@@ -69,6 +69,7 @@ fn map_key(k: PhysicalKey) -> Key {
         KeyCode::KeyQ => Key::Q,
         KeyCode::Enter => Key::Enter,
         KeyCode::Space => Key::Space,
+        KeyCode::Backspace => Key::Backspace,
         KeyCode::ArrowLeft => Key::Left,
         KeyCode::ArrowRight => Key::Right,
         KeyCode::ArrowUp => Key::Up,
@@ -158,8 +159,17 @@ impl ApplicationHandler for Handler {
                 if event.state != ElementState::Pressed || event.repeat {
                     return;
                 }
+                let mods = map_mods(sh.mods);
                 let key = map_key(event.physical_key);
-                sh.dispatch(Event::Key { key, mods: map_mods(sh.mods) });
+                if key != Key::Other {
+                    sh.dispatch(Event::Key { key, mods });
+                }
+                // Printable input: the search field consumes it when focused.
+                if let Some(text) = event.text.as_ref() {
+                    for c in text.chars().filter(|c| !c.is_control()) {
+                        sh.dispatch(Event::Key { key: Key::Char(c), mods });
+                    }
+                }
             }
             _ => {}
         }

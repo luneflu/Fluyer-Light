@@ -8,13 +8,14 @@ use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
     ACCENT, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND, FOREGROUND,
-    LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT,
+    INPUT_HEIGHT, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT,
     TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
 use fluyer_pxui::widgets::button::Button;
 use fluyer_pxui::widgets::image::{Image, Sprite};
+use fluyer_pxui::widgets::input::Input;
 use fluyer_pxui::widgets::list::ListView;
 use fluyer_pxui::widgets::seek::SeekBar;
 use fluyer_pxui::widgets::text::Text;
@@ -24,11 +25,12 @@ pub const ID_PREV: u64 = 10;
 pub const ID_PLAY: u64 = 11;
 pub const ID_NEXT: u64 = 12;
 pub const ID_SEEK: u64 = 20;
+pub const ID_INPUT: u64 = 30;
 /// A click on list row `i` returns `Hit(ROW_BASE + i)`.
 pub const ROW_BASE: u64 = 1_000;
 
-/// Screen = list on top, control bar pinned to the bottom.
-const SCREEN: [Track; 2] = [Track::Flex(1), Track::Fixed(BAR_HEIGHT)];
+/// Screen = search field, list, control bar pinned to the bottom.
+const SCREEN: [Track; 3] = [Track::Fixed(INPUT_HEIGHT), Track::Flex(1), Track::Fixed(BAR_HEIGHT)];
 /// Bar = seek strip above the transport row.
 const BAR: [Track; 2] = [Track::Fixed(SEEK_HEIGHT), Track::Fixed(TRANSPORT_SIZE)];
 /// Transport row = name takes the slack, three square buttons on the right.
@@ -47,6 +49,7 @@ fn icon(sprite: Sprite) -> Image {
 
 /// Every rect the frame needs, computed from the window area alone.
 struct Rects {
+    input: Rect,
     list: Rect,
     bar: Rect,
     seek: Rect,
@@ -55,19 +58,20 @@ struct Rects {
 }
 
 fn areas(area: Rect) -> Rects {
-    let mut screen = [Rect::default(); 2];
+    let mut screen = [Rect::default(); 3];
     layout::column(area, &SCREEN, 0, 0, &mut screen);
 
     let mut bar = [Rect::default(); 2];
-    layout::column(screen[1], &BAR, BAR_GAP, BAR_PADDING, &mut bar);
+    layout::column(screen[2], &BAR, BAR_GAP, BAR_PADDING, &mut bar);
 
     // Transport row: the bar's own padding already insets it, so pad 0 here
     // keeps the buttons full-height (padding would shrink their cross axis).
     let mut row = [Rect::default(); 4];
     layout::row(bar[1], &TRANSPORT, BAR_GAP, 0, &mut row);
     Rects {
-        list: screen[0],
-        bar: screen[1],
+        input: screen[0],
+        list: screen[1],
+        bar: screen[2],
         seek: bar[0],
         name: row[0],
         buttons: [row[1], row[2], row[3]],
@@ -76,15 +80,27 @@ fn areas(area: Rect) -> Rects {
 
 /// The retained tree (a `Ui` is a Screen). Built once per library.
 pub struct Ui {
+    pub input: Input,
     pub list: ListView,
     pub track: Text,
     pub prev: Button,
     pub play: Button,
     pub next: Button,
     pub seek: SeekBar,
+    /// View indices the rows were built from, so `sync` skips no-op rebuilds.
+    rows: Vec<usize>,
 }
 
 impl Ui {
+    /// Rebuild the row widgets when the filter changes (no-op otherwise).
+    pub fn sync(&mut self, tracks: &[String], view: &[usize]) {
+        if self.rows == view {
+            return;
+        }
+        self.rows = view.to_vec();
+        self.list.set_children(rows(tracks, view));
+    }
+
     fn button(&self, s: usize) -> &Button {
         match s {
             0 => &self.prev,
@@ -94,18 +110,21 @@ impl Ui {
     }
 }
 
-/// One `Box<dyn View>` row per track, so the list can position/clip them.
-pub fn build(labels: &[&str]) -> Ui {
-    let mut list = ListView::new(ROW_BASE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP);
-    let children: Vec<Box<dyn View>> = labels
-        .iter()
-        .map(|l| {
-            let mut t = Text::new(*l);
+/// Rows are rebuilt from the model view, one `Text` per listed track.
+fn rows(tracks: &[String], view: &[usize]) -> Vec<Box<dyn View>> {
+    view.iter()
+        .map(|&i| {
+            let mut t = Text::new(library::label(&tracks[i]));
             t.wood = false; // plates carry the colour; ink is a flat tint
             Box::new(t) as Box<dyn View>
         })
-        .collect();
-    list.set_children(children);
+        .collect()
+}
+
+/// The retained tree (a `Ui` is a Screen). Built from the model view.
+pub fn build(tracks: &[String], view: &[usize]) -> Ui {
+    let mut list = ListView::new(ROW_BASE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP);
+    list.set_children(rows(tracks, view));
 
     let mut track = Text::new("");
     track.wood = false;
@@ -113,8 +132,10 @@ pub fn build(labels: &[&str]) -> Ui {
     track.fg = ACCENT;
 
     Ui {
+        input: Input::new(ID_INPUT, "Search..."),
         list,
         track,
+        rows: view.to_vec(),
         prev: Button::new(ID_PREV, Some(icon(art::icons::PREV))),
         play: Button::new(ID_PLAY, Some(icon(art::icons::PLAY))),
         next: Button::new(ID_NEXT, Some(icon(art::icons::NEXT))),
@@ -140,7 +161,7 @@ pub fn hit(ui: &Ui, area: Rect, x: i32, y: i32) -> Option<Hit> {
     if r.seek.contains(x, y) {
         return Some(Hit(ID_SEEK));
     }
-    ui.list.hit(p, r.list)
+    ui.input.hit(p, r.input).or_else(|| ui.list.hit(p, r.list))
 }
 
 /// Seek fraction under `x`, from the same rects the render pass uses.
@@ -157,9 +178,11 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
     let r = areas(area);
     c.clear(CANVAS_BACKGROUND);
 
+    ui.input.render(c, ctx, r.input);
+
     ui.list.scroll = model.offset;
     ui.list.selected = model.selected;
-    ui.list.playing = model.player.current;
+    ui.list.playing = model.playing_view();
     ui.list.render(c, ctx, r.list);
 
     c.fill(r.bar, BAR_BACKGROUND);
