@@ -1,9 +1,13 @@
-// theme: palette + metrics. The only place raw colours and sizes live.
+// theme: the whole look — palette, ramps, scale and every metric. The only
+// place raw colours and sizes live; widgets read, never hardcode.
 //
-// Naming: colours are spelled out (CANVAS_BACKGROUND, not BG), lengths carry
-// their unit word (SEEK_HEIGHT, BAR_PADDING). SCALE is the presenter upscale.
+// Sections: palette -> ramps -> scale -> box -> bar -> list -> input -> button.
+// Naming: colours are spelled out (CANVAS_BACKGROUND, not BG); each length carries
+// its unit word (`*_HEIGHT`, `*_PADDING`, `*_GAP`, `*_MARGIN`, `*_INSET`).
 
 use crate::gfx::{ramp, rgb, Color};
+
+// -------------------------------------------------------------------- palette
 
 /// Canvas clear colour, painted behind every widget.
 pub const CANVAS_BACKGROUND: Color = rgb(0xF5, 0xD6, 0xB3);
@@ -15,25 +19,21 @@ pub const BAR_BACKGROUND: Color = CANVAS_BACKGROUND;
 pub const ACCENT: Color = rgb(0xE8, 0x9F, 0x27);
 /// Inactive list row text.
 pub const LIST_TEXT: Color = rgb(0xB4, 0x80, 0x48);
-
-// Search input (`widgets/input.rs`). Well is `LIST_RAMP` in both states; only
-// ink and the focus ring change.
-/// Muted mid-brown placeholder ("Search...").
+/// Search placeholder ("Search..."): secondary to the rows.
 pub const INPUT_PLACEHOLDER: Color = rgb(0x8F, 0x4B, 0x21);
-/// Typed text: the darkest espresso stop.
+/// Typed search text: the darkest espresso stop.
 pub const INPUT_TEXT: Color = rgb(0x27, 0x11, 0x05);
-/// Focus ring + block cursor.
+/// Search focus ring + caret.
 pub const INPUT_BORDER_FOCUS: Color = rgb(0x6C, 0x32, 0x0F);
 pub const INPUT_CURSOR: Color = INPUT_BORDER_FOCUS;
-pub const INPUT_HEIGHT: i32 = 24;
-/// Gap between the field well and its slot edges.
-pub const INPUT_MARGIN: i32 = 4;
-pub const INPUT_PADDING: i32 = 4;
 
-// Palettes for the baked box art (`assets/box/*.png` are greyscale ramps).
-// A sprite's own grey level picks the slot, so flat/raised keep their shading
-// and inherit the colour scheme. Colours run dark -> light, one per stop.
-// flat.png has no black, so the 0 stop is unused there (repeat the darkest).
+// ---------------------------------------------------------------------- ramps
+//
+// The baked box art (`assets/box/*.png`) is greyscale; a sprite's own grey level
+// picks the slot, so flat/raised keep their shading and inherit the colours.
+// Colours run dark -> light, one per stop. flat.png has no black, so its 0 stop
+// is unused there (repeat the darkest colour).
+
 const FLAT_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
 const RAISED_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
 
@@ -73,18 +73,63 @@ pub const PLAYING_RAMP: [Color; 256] = ramp(
     ],
 );
 
+// ---------------------------------------------------------------------- scale
+
 /// Buffer upscale factor: everything draws at design px, the presenter
 /// nearest-upscales the whole frame by this. One knob, no per-widget scaling.
 pub const SCALE: i32 = 4;
+/// Font atlas px -> design px (atlas baked at 16). Zoom lives in `SCALE`.
+pub const TEXT_SCALE: i32 = 1;
+/// Baked art px -> design px. Same story: the presenter zooms.
+pub const ART_SCALE: i32 = 1;
+/// Hairline: focus rings, carets, separators.
+pub const BORDER_W: i32 = 1;
 
+// ------------------------------------------------------------------------ box
+
+/// Box plate edge in art px (16 px sprite, 5 px corners).
+pub const BOX_PX: i32 = 16;
+/// Corner/edge band of the 9-slice that stays fixed.
+pub const BOX_CAP: i32 = 5;
+
+// ------------------------------------------------------------------------ bar
+
+/// Bar inset from every edge.
 pub const BAR_PADDING: i32 = 4;
+/// Between controls and between bar rows.
 pub const BAR_GAP: i32 = 4;
 pub const SEEK_HEIGHT: i32 = 6;
-/// Transport button box side: one box plate, 1 art px = 1 design px.
-pub const BOX_PX: i32 = 16;
+/// Seek fill inset inside the trough bevel.
+pub const SEEK_INSET: i32 = 1;
+/// Transport button box side: one plate.
 pub const TRANSPORT_SIZE: i32 = BOX_PX;
-pub const BAR_HEIGHT: i32 = BAR_PADDING + SEEK_HEIGHT + BAR_GAP + TRANSPORT_SIZE + BAR_PADDING;
+pub const BAR_HEIGHT: i32 =
+    BAR_PADDING + SEEK_HEIGHT + BAR_GAP + TRANSPORT_SIZE + BAR_PADDING;
 
+// ----------------------------------------------------------------------- list
+
+/// Row inset from the list edges (left/right).
 pub const LIST_PADDING_X: i32 = 4;
+/// List inset top/bottom; also the row plate's vertical breathing room.
 pub const LIST_PADDING_Y: i32 = 4;
+/// Between rows.
 pub const LIST_ROW_GAP: i32 = 4;
+
+// ---------------------------------------------------------------------- input
+
+/// Slot height (the well is this minus `2 * INPUT_MARGIN`).
+pub const INPUT_HEIGHT: i32 = 24;
+/// Gap between the field well and its slot edges.
+pub const INPUT_MARGIN: i32 = 4;
+/// Text inset inside the well.
+pub const INPUT_PADDING: i32 = 4;
+/// Caret width and its vertical inset inside the well.
+pub const INPUT_CURSOR_W: i32 = 1;
+pub const INPUT_CURSOR_INSET: i32 = 3;
+/// Caret blink phase, seconds. Solid on the first focused frame.
+pub const INPUT_BLINK: f32 = 0.35;
+
+// --------------------------------------------------------------------- button
+
+/// Icon inset inside the plate, so the bevel stays visible.
+pub const BUTTON_PAD: i32 = 2;

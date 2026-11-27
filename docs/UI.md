@@ -16,22 +16,29 @@ magnify_rect(dst, dw, dh, src, sw, sh, scale, dirty)  // presenter upscale
 `blit_9_ramped`: corners/edges (`cap` source px, scaled) stay 1:1; the middle band repeats — never stretch (stretching smears bevels, repeating a flat row seams).
 `ramp(stops, colors) -> [Color; 256]` is a `const fn`: greyscale art keeps its shading but takes the palette. `grey_level(px)` is the index.
 
-## Theme (`pxui/src/theme.rs`) — only place with colours/sizes
+## Theme (`pxui/src/theme.rs`) — the whole look, only place with colours/sizes
 ```
-BG rgb(F5D6B3)  FG rgb(F5D6B3)  BAR_BG = BG  ACCENT rgb(E89F27)  LIST_TEXT rgb(B48048)
-RAMPS grey -> colour, dark -> light, stops [0,40,110,180,255]
-  LIST_RAMP    B48048 B48048 DBB083 E8C196 F7D0A7   // flat rows
-  ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   // raised: buttons + active row
-  PLAYING_RAMP 271105 271105 41200E 502813 5F3119   // now-playing plate + seek trough
-SCALE 2 (buffer upscale, applied by the presenter)  BOX_PX 16  BAR_PAD 4  BAR_GAP 4
-INPUT_H 24  INPUT_MARGIN 4  INPUT_PAD 4
-SEEK_H 4  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
-LIST_PAD_X 4  LIST_PAD_Y 4  LIST_GAP 4
+PALETTE   BG rgb(F5D6B3)  FG = BG  BAR_BG = BG  ACCENT rgb(E89F27)
+          LIST_TEXT rgb(B48048)  INPUT_PLACEHOLDER rgb(8F4B21)
+          INPUT_TEXT rgb(271105)  INPUT_BORDER_FOCUS = INPUT_CURSOR rgb(6C320F)
+RAMPS     grey -> colour, dark -> light, stops [0,40,110,180,255]
+          LIST_RAMP    B48048 B48048 DBB083 E8C196 F7D0A7   flat rows
+          ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   raised: buttons + active row
+          PLAYING_RAMP 271105 271105 41200E 502813 5F3119   now-playing + seek trough
+SCALE     SCALE 4 (presenter zoom)  TEXT_SCALE 1  ART_SCALE 1  BORDER_W 1
+BOX       BOX_PX 16  BOX_CAP 5
+BAR       BAR_PADDING 4  BAR_GAP 4  SEEK_HEIGHT 6  SEEK_INSET 1
+          TRANSPORT_SIZE BOX_PX  BAR_HEIGHT PAD+SEEK+GAP+TRANSPORT+PAD
+LIST      LIST_PADDING_X 4  LIST_PADDING_Y 4  LIST_ROW_GAP 4
+INPUT     INPUT_HEIGHT 24  INPUT_MARGIN 4  INPUT_PADDING 4
+          INPUT_CURSOR_W 1  INPUT_CURSOR_INSET 3  INPUT_BLINK 0.35 s
+BUTTON    BUTTON_PAD 2
 ```
-Reskin a surface by editing that ramp's colour list — the sprites are greyscale, so `flat.png`/`raised.png` inherit any palette. `flat.png` has no black, so its `0` stop is unused (repeat the darkest colour). Text and icons are flat tints (`Text::fg`, `Image::fg`), never ramped.
-
-## View tree (`pxui/src/view.rs`)
-Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, area) -> Option<Hit>`, `measure(max_w) -> (w,h)`, and a defaulted `tick(dt) -> bool` for animation. `render` is `&mut self` so nodes keep transient state (a button's pressed look). A `Hit(u64)` is an opaque token; the app maps ids to `core::model::Action`.
+No widget hardcodes a colour or a length: every one of them reads a token above.
+Reskin a surface by editing that ramp's colour list — the sprites are greyscale, so
+`flat.png`/`raised.png` inherit any palette. `flat.png` has no black, so its `0` stop
+is unused (repeat the darkest colour). Text and icons are flat tints (`Text::fg`,
+`Image::fg`), never ramped.
 
 ## Widgets (`pxui/src/widgets/`, one file each)
 - `view.rs` — `View` trait, `Ctx` (animation hook), `Hit`.
@@ -40,10 +47,9 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
 - `list.rs ListView { children, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — sets `Canvas::set_clip(area)` around its rows, so pixel-scrolled rows never paint into the search field or the bar; `row_y = area.y + pad_y + i*stride - scroll`; hit test adds `scroll` back and applies `pad_x`.
-- `art.rs` — `BOX_CAP = 5`, `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`. `art::icons::{PREV,PLAY,NEXT}` re-export the baked icon masks as `Sprite`, so the binary never names a generated module or an icon size.
-- `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `PLAYING_RAMP` flat plate, `ACCENT` fill on `inner()` (rect inset by `BOX_INSET`, clamped for thin bars). `progress_px` and `frac_at` both use `inner()`, so drawn fill and click agree.
+- `art.rs` — `BOX_CAP` / `ART_SCALE` from theme; `draw_flat(c, rect, ramp)` = rows, now-playing plate, seek trough; `draw_raised(c, rect, ramp)` = buttons, active row; both 9-slice `assets/box/*.png`. `art::icons::{PREV,PLAY,NEXT}` re-export the baked icon masks as `Sprite`, so the binary never names a generated module or an icon size.
+- `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `PLAYING_RAMP` flat plate, `ACCENT` fill on `inner()` (rect inset by `SEEK_INSET`, clamped for thin bars). `progress_px` and `frac_at` both use `inner()`, so drawn fill and click agree.
 
-## Composition (app side, `src/ui/`)
 ## Layout (`pxui/src/layout.rs`) — single-axis flex, no stored rects
 ```rust
 Track::Fixed(px) | Track::Flex(weight)

@@ -27,7 +27,7 @@ impl Text {
         Self {
             shown: text.clone(),
             text,
-            scale: 1,
+            scale: crate::theme::TEXT_SCALE,
             fg: theme::FOREGROUND,
             wood: true,
             max_w: 0,

@@ -7,9 +7,9 @@ use crate::core::model::Model;
 use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
-    ACCENT, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND, FOREGROUND,
-    INPUT_HEIGHT, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT,
-    TRANSPORT_SIZE,
+    ACCENT, ART_SCALE, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
+    FOREGROUND, INPUT_HEIGHT, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP,
+    SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -47,7 +47,7 @@ const TRANSPORT: [Track; 4] = [
 /// Transport icon tinted with the foreground colour. Baked sprite comes from
 /// pxui, so the binary never names a generated module or an icon size.
 fn icon(sprite: Sprite) -> Image {
-    Image::new(sprite, FOREGROUND, 1)
+    Image::new(sprite, FOREGROUND, ART_SCALE)
 }
 
 /// Every rect the frame needs, computed from the window area alone.
@@ -204,7 +204,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
         .current_path()
         .map(|p| library::label(p).to_string())
         .unwrap_or_else(|| NOW_PLAYING_IDLE.to_string());
-    ui.track.set(&fluyer_pxui::font::fit_text(&label, inner.w, 1));
+    ui.track.set(&fluyer_pxui::font::fit_text(&label, inner.w, TEXT_SCALE));
     ui.track.render(c, ctx, inner);
 
     ui.prev.render(c, ctx, r.buttons[0]);

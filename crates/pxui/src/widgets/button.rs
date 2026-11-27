@@ -3,7 +3,7 @@
 // while held. The face is an optional Image centred inside the plate.
 
 use crate::gfx::{Canvas, Rect};
-use crate::theme::{ACTIVE_RAMP, PLAYING_RAMP, TRANSPORT_SIZE};
+use crate::theme::{ACTIVE_RAMP, BUTTON_PAD, PLAYING_RAMP, TRANSPORT_SIZE};
 use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 use crate::widgets::image::Image;
@@ -20,7 +20,7 @@ pub struct Button {
 
 impl Button {
     pub fn new(id: u64, icon: Option<Image>) -> Self {
-        Self { id, icon, chrome: true, pad: 2, down: false }
+        Self { id, icon, chrome: true, pad: BUTTON_PAD, down: false }
     }
 
     fn inner(&self, area: Rect) -> Rect {

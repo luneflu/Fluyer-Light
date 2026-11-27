@@ -3,18 +3,14 @@
 
 use crate::boxes;
 use crate::gfx::{Canvas, Color, Rect};
-// Art px == design px: the presenter upscales the whole frame.
-const ART_SCALE: i32 = 1;
-
-/// Corner/edge band kept fixed; the middle repeats.
-pub const BOX_CAP: i32 = 5;
+use crate::theme::{ART_SCALE, BOX_CAP};
 
 /// Draw `sprite` into `r` (9-slice, no bevel stretch), recoloured through `table`.
 fn draw(c: &mut Canvas, sprite: &[u32], sw: i32, sh: i32, r: Rect, table: &[Color; 256]) {
     if r.w <= 0 || r.h <= 0 {
         return;
     }
-    c.blit_9_ramped(sprite, sw, sh, BOX_CAP, (r.x, r.y), r.w, r.h, ART_SCALE, table);
+    c.blit_9_ramped(sprite, sw, sh, crate::theme::BOX_CAP, (r.x, r.y), r.w, r.h, ART_SCALE, table);
 }
 
 /// Flat plate: list rows, now-playing plate, seek trough.

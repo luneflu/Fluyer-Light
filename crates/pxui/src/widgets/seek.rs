@@ -2,7 +2,7 @@
 // and the click `id`, the node draws; geometry lives here so `frac_at` routes.
 
 use crate::gfx::{Canvas, Rect};
-use crate::theme::{ACCENT, PLAYING_RAMP};
+use crate::theme::{ACCENT, PLAYING_RAMP, SEEK_INSET};
 use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 
@@ -14,14 +14,13 @@ pub struct SeekBar {
     pub id: u64,
 }
 
-/// Progress fill sits inside the plate's bevel. Both `progress_px` and `frac_at`
-/// work on this inner track, so the drawn fill and the click position agree.
-const BOX_INSET: i32 = 2;
+// Progress fill sits inside the plate's bevel (`SEEK_INSET`). Both `progress_px`
+// and `frac_at` work on this inner track, so fill and click agree.
 
 impl SeekBar {
     /// Track inside the bevel: the only rect progress maths may use.
     pub fn inner(&self) -> Rect {
-        let i = BOX_INSET.min(self.rect.w / 2).min(self.rect.h / 2).max(0);
+        let i = SEEK_INSET.min(self.rect.w / 2).min(self.rect.h / 2).max(0);
         Rect::new(
             self.rect.x + i,
             self.rect.y + i,
