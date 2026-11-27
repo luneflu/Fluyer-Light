@@ -7,8 +7,7 @@ pub struct Model {
     pub tracks: Vec<String>,
     pub selected: Option<usize>, // list cursor
     pub offset: i32,             // scroll offset in pixels
-    viewport: i32,               // list height in pixels
-    stride: i32,                 // row height + gap
+    limit: i32,                  // max offset; the UI owns the geometry
     pub player: Player,
 }
 
@@ -38,39 +37,28 @@ pub enum Changed {
 impl Model {
     pub fn new(tracks: Vec<String>) -> Self {
         let selected = if tracks.is_empty() { None } else { Some(0) };
-        Self { tracks, selected, offset: 0, viewport: 1, stride: 1, player: Player::new() }
+        Self { tracks, selected, offset: 0, limit: 0, player: Player::new() }
     }
 
     pub fn len(&self) -> usize {
         self.tracks.len()
     }
 
-    /// Window changed: new viewport height (px) and row stride (px).
-    pub fn set_viewport(&mut self, viewport: i32, stride: i32) {
-        self.viewport = viewport.max(1);
-        self.stride = stride.max(1);
+    /// Largest offset the list can scroll to. The UI derives it from the
+    /// viewport and row stride, so core never sees geometry.
+    pub fn set_scroll_limit(&mut self, limit: i32) {
+        self.limit = limit.max(0);
         self.clamp_offset();
     }
 
-    pub fn max_offset(&self) -> i32 {
-        (self.len() as i32 * self.stride - self.viewport).max(0)
+    /// Set the scroll position (clamped to the current limit).
+    pub fn set_offset(&mut self, px: i32) {
+        self.offset = px;
+        self.clamp_offset();
     }
 
     fn clamp_offset(&mut self) {
-        self.offset = self.offset.clamp(0, self.max_offset());
-    }
-
-    /// Keep the cursor fully on screen after it moves (cursor still row-based).
-    fn reveal(&mut self) {
-        let Some(i) = self.selected else { return };
-        let top = i as i32 * self.stride;
-        let bottom = top + self.stride;
-        if top < self.offset {
-            self.offset = top;
-        } else if bottom > self.offset + self.viewport {
-            self.offset = bottom - self.viewport;
-        }
-        self.clamp_offset();
+        self.offset = self.offset.clamp(0, self.limit);
     }
 
     pub fn current_path(&self) -> Option<&String> {
@@ -87,7 +75,6 @@ impl Model {
             Action::Quit => Changed::Quit,
             Action::Move(d) => {
                 if self.move_cursor(d) {
-                    self.reveal();
                     Changed::Full
                 } else {
                     Changed::Nothing
@@ -95,7 +82,7 @@ impl Model {
             }
             Action::Scroll(d) => {
                 let before = self.offset;
-                self.offset = (self.offset + d).clamp(0, self.max_offset());
+                self.set_offset(self.offset + d);
                 if self.offset == before {
                     Changed::Nothing
                 } else {

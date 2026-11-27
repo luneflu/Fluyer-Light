@@ -65,7 +65,23 @@ impl App {
 
     fn remap(&mut self) {
         let (h, stride) = view::list_metrics(&self.ui, self.area());
-        self.model.set_viewport(h, stride);
+        self.model
+            .set_scroll_limit(self.model.len() as i32 * stride - h);
+        self.reveal_cursor();
+    }
+
+    /// Keep the cursor row fully on screen. Row/pixel geometry lives here, not
+    /// in `Model`.
+    fn reveal_cursor(&mut self) {
+        let Some(i) = self.model.selected else { return };
+        let (h, stride) = view::list_metrics(&self.ui, self.area());
+        let top = i as i32 * stride;
+        let off = self.model.offset;
+        if top < off {
+            self.model.set_offset(top);
+        } else if top + stride > off + h {
+            self.model.set_offset(top + stride - h);
+        }
     }
 
     /// Map a hit-token id to a core action, flipping the pressed button.
@@ -136,7 +152,12 @@ impl App {
         match self.model.update(action) {
             Changed::Nothing => Outcome::Idle,
             Changed::Progress => Outcome::Progress,
-            Changed::Full => Outcome::Redraw,
+            Changed::Full => {
+                if matches!(action, Action::Move(_)) {
+                    self.reveal_cursor();
+                }
+                Outcome::Redraw
+            }
             Changed::Quit => Outcome::Quit,
         }
     }
