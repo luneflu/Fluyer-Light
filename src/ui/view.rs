@@ -29,6 +29,9 @@ pub const ID_INPUT: u64 = 30;
 /// A click on list row `i` returns `Hit(ROW_BASE + i)`.
 pub const ROW_BASE: u64 = 1_000;
 
+/// Shown in the now-playing plate before anything has played.
+pub const NOW_PLAYING_IDLE: &str = "Nothing playing";
+
 /// Screen = search field, list, control bar pinned to the bottom.
 const SCREEN: [Track; 3] = [Track::Fixed(INPUT_HEIGHT), Track::Flex(1), Track::Fixed(BAR_HEIGHT)];
 /// Bar = seek strip above the transport row.
@@ -187,19 +190,22 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
 
     c.fill(r.bar, BAR_BACKGROUND);
 
-    // Track name on a flat plate, inset so the text clears the bevel caps.
-    if let Some(path) = model.current_path() {
-        art::draw_flat(c, r.name, &PLAYING_RAMP);
-        ui.track.fg = ACCENT;
-        let inner = Rect::new(
-            r.name.x + BAR_GAP,
-            r.name.y,
-            (r.name.w - 2 * BAR_GAP).max(0),
-            r.name.h,
-        );
-        ui.track.set(&fluyer_pxui::font::fit_text(library::label(path), inner.w, 1));
-        ui.track.render(c, ctx, inner);
-    }
+    // Now playing on a flat plate, always present: idle shows a placeholder so
+    // the bar layout never shifts.
+    art::draw_flat(c, r.name, &PLAYING_RAMP);
+    ui.track.fg = ACCENT;
+    let inner = Rect::new(
+        r.name.x + BAR_GAP,
+        r.name.y,
+        (r.name.w - 2 * BAR_GAP).max(0),
+        r.name.h,
+    );
+    let label = model
+        .current_path()
+        .map(|p| library::label(p).to_string())
+        .unwrap_or_else(|| NOW_PLAYING_IDLE.to_string());
+    ui.track.set(&fluyer_pxui::font::fit_text(&label, inner.w, 1));
+    ui.track.render(c, ctx, inner);
 
     ui.prev.render(c, ctx, r.buttons[0]);
     ui.play.render(c, ctx, r.buttons[1]);

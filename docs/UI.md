@@ -56,6 +56,8 @@ layout::column(area, &tracks, gap, pad, &mut out)
 - `app.rs` maps `Changed::Progress` to `Outcome::Progress` -> `draw_progress`, so a playing tick repaints only the seek strip (canvas dirty rect drives the presenter magnify).
 - `Model::set_query(&str)` refilters into `Model::view` (track indices); list rows are rebuilt by `Ui::sync`. `player.current` stays a track index, so playback survives a query change.
 - `Model::set_viewport(list_h, stride)` + `Action::Scroll(px)`: wheel moves the list by pixels, `Action::Move` still snaps per row via `reveal`. `view::list_metrics(ui, area)` feeds the viewport.
+- Now-playing plate is always drawn; before playback it shows `NOW_PLAYING_IDLE`.
+- Holding Up/Down repeats (shell forwards winit auto-repeat only for those two), so keyboard nav scrolls fast without the wheel.
 - `view.rs` owns the retained `Ui` tree and declares the flex tree in three consts: `SCREEN` (search `Fixed(INPUT_HEIGHT)` + list `Flex(1)` + bar `Fixed(BAR_HEIGHT)`), `BAR` (seek + transport row), `TRANSPORT` (name `Flex(1)` + three square buttons). `areas(area) -> Rects { input, list, bar, seek, name, buttons }` is the only place rects exist, and `hit`/`render`/`seek_frac` all call it — no rect maths in the binary, no stored rects.
 - `build(&labels)` once; `visible_rows(&Ui, area)` derives the list capacity; `render(&mut Ui, &Model, area, &mut Canvas, &Ctx)` projects model state each frame (`playing`/`selected` rows raised; track name on a flat plate inset by `BAR_GAP`); `render_progress` repaints only the seek strip.
 - `app.rs` keeps just the window box (`w`, `h`, `inset`) and builds `area = Rect::new(0, inset, w, h - inset)` on demand.

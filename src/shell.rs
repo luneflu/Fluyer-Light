@@ -156,11 +156,16 @@ impl ApplicationHandler for Handler {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state != ElementState::Pressed || event.repeat {
+                if event.state != ElementState::Pressed {
                     return;
                 }
                 let mods = map_mods(sh.mods);
                 let key = map_key(event.physical_key);
+                // Auto-repeat is how holding Up/Down walks the list fast; every
+                // other key is edge-triggered.
+                if event.repeat && !matches!(key, Key::Up | Key::Down) {
+                    return;
+                }
                 if key != Key::Other {
                     sh.dispatch(Event::Key { key, mods });
                 }
