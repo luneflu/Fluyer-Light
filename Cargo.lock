@@ -417,7 +417,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "fluyer-low"
+name = "fluyer-light"
 version = "0.1.0"
 dependencies = [
  "fluyer-audio",

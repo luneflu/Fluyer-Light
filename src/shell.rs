@@ -97,7 +97,7 @@ impl ApplicationHandler for Handler {
         }
         let window = match el.create_window(
             Window::default_attributes()
-                .with_title("fluyer-low")
+                .with_title("fluyer-light")
                 .with_inner_size(LogicalSize::new(W, H))
                 .with_min_inner_size(LogicalSize::new(64, 48)),
         ) {
