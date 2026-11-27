@@ -192,6 +192,26 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Nearest-neighbor blit of an opaque `sw x sh` ARGB buffer into `dst`.
+    pub fn blit_scaled(&mut self, src: &[u32], sw: i32, sh: i32, dst: Rect) {
+        if sw <= 0 || sh <= 0 || dst.w <= 0 || dst.h <= 0 {
+            return;
+        }
+        let clipped = self.clip_rect(dst);
+        if clipped.w == 0 || clipped.h == 0 {
+            return;
+        }
+        for y in clipped.y..clipped.y + clipped.h {
+            let sy = (((y - dst.y) as i64 * sh as i64) / dst.h as i64).clamp(0, sh as i64 - 1) as usize;
+            let src_row = &src[sy * sw as usize..(sy + 1) * sw as usize];
+            let dst_row = self.row(y);
+            for x in clipped.x..clipped.x + clipped.w {
+                let sx = (((x - dst.x) as i64 * sw as i64) / dst.w as i64).clamp(0, sw as i64 - 1) as usize;
+                dst_row[x as usize] = src_row[sx];
+            }
+        }
+    }
+
     /// Mask blit in one flat colour: non-transparent source px -> `fg`.
     pub fn blit_masked_tint(
         &mut self,

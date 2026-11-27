@@ -66,7 +66,7 @@ impl App {
     }
 
     pub fn is_scanning(&self) -> bool {
-        self.scan_rx.is_some()
+        self.scan_rx.is_some() || self.ui.is_fetching_lyrics()
     }
 
     pub fn folder(&self) -> &str {
@@ -84,9 +84,10 @@ impl App {
         self.ui.folder.down = false;
     }
 
-    /// Poll background scan completion. Returns true when the UI needs a redraw.
+    /// Poll background scan and lrclib fetch completion. Returns true when UI needs redraw.
     pub fn poll_scan(&mut self) -> bool {
-        let Some(rx) = &self.scan_rx else { return false };
+        let lyrics_done = self.ui.poll_lyrics();
+        let Some(rx) = &self.scan_rx else { return lyrics_done };
         match rx.try_recv() {
             Ok(lib) => {
                 println!("{} audio files in {}", lib.len(), lib.folder());
@@ -101,9 +102,9 @@ impl App {
                     self.model.loading = false;
                     return true;
                 }
-                false
+                lyrics_done
             }
-            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Empty) => lyrics_done,
         }
     }
 
@@ -210,7 +211,13 @@ impl App {
     fn after(&mut self, action: Action) -> Outcome {
         match self.model.update(action) {
             Changed::Nothing => Outcome::Idle,
-            Changed::Progress => Outcome::Progress,
+            Changed::Progress => {
+                if self.ui.lyrics_open {
+                    Outcome::Redraw
+                } else {
+                    Outcome::Progress
+                }
+            }
             Changed::Full => {
                 if matches!(action, Action::Move(_)) {
                     self.reveal_cursor();
@@ -228,7 +235,19 @@ impl App {
                     return Outcome::Redraw;
                 }
                 match key {
+                    Key::Escape if self.ui.lyrics_open => {
+                        self.ui.lyrics_open = false;
+                        return Outcome::Redraw;
+                    }
                     Key::Q if mods.cmd => Action::Quit,
+                    Key::Up if self.ui.lyrics_open => {
+                        self.ui.lyrics_scroll = (self.ui.lyrics_scroll - 12).max(0);
+                        return Outcome::Redraw;
+                    }
+                    Key::Down if self.ui.lyrics_open => {
+                        self.ui.lyrics_scroll += 12;
+                        return Outcome::Redraw;
+                    }
                     Key::Up => Action::Move(-1),
                     Key::Down => Action::Move(1),
                     Key::Enter => Action::Play,
@@ -253,6 +272,10 @@ impl App {
                     return Outcome::Idle;
                 }
                 self.wheel_accum -= whole;
+                if self.ui.lyrics_open {
+                    self.ui.lyrics_scroll = (self.ui.lyrics_scroll + whole as i32).max(0);
+                    return Outcome::Redraw;
+                }
                 Action::Scroll(whole as i32)
             }
             Event::Tick => {
@@ -274,6 +297,11 @@ impl App {
                         self.ui.folder.down = true;
                         return Outcome::PickFolder;
                     }
+                    if id == view::ID_NOW_PLAYING {
+                        self.ui.lyrics_open = !self.ui.lyrics_open;
+                        self.ui.lyrics_scroll = 0;
+                        return Outcome::Redraw;
+                    }
                     self.dispatch(id, x)
                 }
                 None => {
@@ -293,17 +321,7 @@ impl App {
                 return if any_down { Outcome::Redraw } else { Outcome::Idle };
             }
         };
-        match self.model.update(action) {
-            Changed::Nothing => Outcome::Idle,
-            Changed::Progress => Outcome::Progress,
-            Changed::Full => {
-                if matches!(action, Action::Move(_)) {
-                    self.reveal_cursor();
-                }
-                Outcome::Redraw
-            }
-            Changed::Quit => Outcome::Quit,
-        }
+        self.after(action)
     }
 
     pub fn draw(&mut self, c: &mut Canvas) {

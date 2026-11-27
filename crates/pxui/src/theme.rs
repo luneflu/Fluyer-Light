@@ -133,3 +133,18 @@ pub const INPUT_BLINK: f32 = 0.35;
 
 /// Icon inset inside the plate, so the bevel stays visible.
 pub const BUTTON_PAD: i32 = 2;
+
+// ---------------------------------------------------------------------- cover
+
+/// Cover art palette size (median-cut), Bayer dither strength, tone boost,
+/// and lyric-page layout metrics.
+pub const COVER_COLORS: usize = 128;
+pub const COVER_DITHER: f32 = 0.0;
+pub const COVER_SATURATION: f32 = 1.18;
+pub const COVER_CONTRAST: f32 = 1.12;
+pub const COVER_INSET: i32 = SEEK_INSET;
+pub const COVER_SIZE_NUM: i32 = 3;
+pub const COVER_SIZE_DEN: i32 = 4;
+pub const LYRIC_PADDING: i32 = BAR_PADDING;
+pub const LYRIC_GAP: i32 = BAR_GAP * 2;
+pub const LYRIC_LINE_GAP: i32 = 3;

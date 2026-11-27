@@ -246,8 +246,12 @@ impl ApplicationHandler for Handler {
                 sh.last_tick = Instant::now();
                 sh.dispatch(Event::Tick);
             }
-            let wait = if sh.app.is_scanning() { Duration::from_millis(30) } else { TICK };
-            el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + wait));
+            let next = if sh.app.is_scanning() {
+                Instant::now() + Duration::from_millis(30)
+            } else {
+                sh.last_tick + TICK
+            };
+            el.set_control_flow(ControlFlow::WaitUntil(next));
             return;
         }
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + TICK));

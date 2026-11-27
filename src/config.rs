@@ -17,6 +17,20 @@ pub fn music_dir() -> PathBuf {
 
 /// Binary track/state cache (`tracks.rkyv`) in the OS app-data folder.
 pub fn cache_path() -> PathBuf {
+    data_dir().join("tracks.rkyv")
+}
+
+/// Cached synced LRC file fetched from lrclib for `track_path`.
+pub fn lyrics_cache_path(track_path: &str) -> PathBuf {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in track_path.as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    data_dir().join("lyrics").join(format!("{h:016x}.lrc"))
+}
+
+fn data_dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     let base = std::env::var("HOME")
         .map(|h| PathBuf::from(h).join("Library/Application Support"))
@@ -41,5 +55,5 @@ pub fn cache_path() -> PathBuf {
             PathBuf::from(h).join(".local/share")
         });
 
-    base.join("fluyer-light").join("tracks.rkyv")
+    base.join("fluyer-light")
 }

@@ -10,7 +10,7 @@ use std::time::UNIX_EPOCH;
 use lofty::config::ParseOptions;
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
-use lofty::tag::Accessor;
+use lofty::tag::{Accessor, ItemKey};
 use rkyv::rancor::Error as RkyvError;
 use rkyv::util::AlignedVec;
 use rkyv::{Archive, Deserialize, Serialize};
@@ -193,4 +193,357 @@ fn walk(dir: &Path, out: &mut Vec<String>) {
 
 pub fn stem(path: &str) -> &str {
     Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or(path)
+}
+
+pub struct CoverArt {
+    /// Pre-filtered <= 128 px RGB source for fast re-rendering on resize.
+    src: image::RgbImage,
+    cached_size: (i32, i32),
+    /// Packed `0xFF_RR_GG_BB` pixels at `cached_size` (1:1 design px, zero mixels).
+    cached_px: Vec<u32>,
+}
+
+impl CoverArt {
+    /// Return quantized + Bayer-dithered pixels at exact `(w, h)` design px.
+    pub fn pixels(
+        &mut self,
+        w: i32,
+        h: i32,
+        colors: usize,
+        dither: f32,
+        saturation: f32,
+        contrast: f32,
+    ) -> &[u32] {
+        let (w, h) = (w.max(1), h.max(1));
+        if self.cached_size != (w, h) {
+            self.cached_px =
+                stylize_cover(&self.src, w as u32, h as u32, colors, dither, saturation, contrast);
+            self.cached_size = (w, h);
+        }
+        &self.cached_px
+    }
+}
+
+pub struct LyricLine {
+    pub time: Option<f64>,
+    pub text: String,
+}
+
+pub struct TrackDetails {
+    pub cover: Option<CoverArt>,
+    pub lyrics: Vec<LyricLine>,
+    pub artist: Option<String>,
+    pub title: Option<String>,
+    pub album: Option<String>,
+    pub needs_fetch: bool,
+}
+
+/// On-demand cover art + lyrics for the currently playing track (never called
+/// during library scan). Checks sidecar `.lrc`, cached lrclib `.lrc`, then
+/// embedded `Lyrics`. Sets `needs_fetch` when no timed lyrics exist locally.
+pub fn load_details(path: &str) -> TrackDetails {
+    let mut cover = None;
+    let mut embedded_lyrics: Option<String> = None;
+    let mut artist: Option<String> = None;
+    let mut title: Option<String> = None;
+    let mut album: Option<String> = None;
+
+    if let Ok(file) = File::open(path) {
+        let mut br = BufReader::new(file);
+        if let Ok(probe) = Probe::new(&mut br).guess_file_type() {
+            if let Ok(tf) = probe.options(ParseOptions::new().read_properties(false)).read() {
+                if let Some(tag) = tf.primary_tag().or_else(|| tf.first_tag()) {
+                    if let Some(pic) = tag.pictures().first() {
+                        cover = decode_cover(pic.data());
+                    }
+                    embedded_lyrics = tag.get_string(&ItemKey::Lyrics).map(str::to_owned);
+                    artist = tag.artist().as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+                    title = tag.title().as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+                    album = tag.album().as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+                }
+            }
+        }
+    }
+
+    let raw_lyrics = fs::read_to_string(Path::new(path).with_extension("lrc"))
+        .ok()
+        .or_else(|| fs::read_to_string(config::lyrics_cache_path(path)).ok())
+        .or(embedded_lyrics);
+    let lyrics = raw_lyrics.as_deref().map(parse_lyrics).unwrap_or_default();
+    let has_timed = lyrics.iter().any(|l| l.time.is_some());
+    let needs_fetch = !has_timed && artist.is_some() && title.is_some();
+
+    TrackDetails { cover, lyrics, artist, title, album, needs_fetch }
+}
+
+/// Fetch synced LRC lyrics from `lrclib.net` via `ureq`, caching the raw `.lrc`
+/// locally so each track is fetched once.
+pub fn fetch_lrclib(
+    path: &str,
+    artist: &str,
+    title: &str,
+    album: Option<&str>,
+    duration_secs: f64,
+) -> Option<Vec<LyricLine>> {
+    let mut args = vec![
+        ("artist_name", artist.to_string()),
+        ("track_name", title.to_string()),
+    ];
+    if let Some(alb) = album {
+        args.push(("album_name", alb.to_string()));
+    }
+    if duration_secs >= 1.0 {
+        args.push(("duration", (duration_secs.round() as u64).to_string()));
+    }
+
+    let lrc = http_get("https://lrclib.net/api/get", &args)
+        .and_then(|body| json_string_field(&body, "syncedLyrics"))
+        .or_else(|| {
+            let search = [("artist_name", artist.to_string()), ("track_name", title.to_string())];
+            http_get("https://lrclib.net/api/search", &search)
+                .and_then(|body| json_string_field(&body, "syncedLyrics"))
+        })?;
+
+    let parsed = parse_lyrics(&lrc);
+    if !parsed.iter().any(|l| l.time.is_some()) {
+        return None;
+    }
+
+    let cache = config::lyrics_cache_path(path);
+    if let Some(parent) = cache.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(cache, &lrc);
+    Some(parsed)
+}
+
+fn http_get(url: &str, params: &[(&str, String)]) -> Option<String> {
+    let cfg = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(6)))
+        .build();
+    let agent: ureq::Agent = cfg.into();
+    let mut req = agent.get(url).header("User-Agent", "fluyer-light/0.1");
+    for (k, v) in params {
+        req = req.query(*k, v.as_str());
+    }
+    req.call().ok()?.body_mut().read_to_string().ok()
+}
+
+/// Extract the first non-null JSON string value for `"key"` without pulling `serde_json`.
+fn json_string_field(json: &str, key: &str) -> Option<String> {
+    let pat = format!("\"{key}\"");
+    let mut rest = json;
+    while let Some(pos) = rest.find(&pat) {
+        rest = &rest[pos + pat.len()..];
+        let after_colon = rest.trim_start().strip_prefix(':')?.trim_start();
+        let Some(mut s) = after_colon.strip_prefix('"') else {
+            continue; // null or non-string; keep searching (e.g. search array)
+        };
+        let mut out = String::new();
+        while let Some(ch) = s.chars().next() {
+            s = &s[ch.len_utf8()..];
+            match ch {
+                '"' => return (!out.trim().is_empty()).then_some(out),
+                '\\' => {
+                    let esc = s.chars().next()?;
+                    s = &s[esc.len_utf8()..];
+                    match esc {
+                        '"' => out.push('"'),
+                        '\\' => out.push('\\'),
+                        '/' => out.push('/'),
+                        'n' => out.push('\n'),
+                        'r' => out.push('\r'),
+                        't' => out.push('\t'),
+                        'u' => {
+                            let hex = s.get(..4)?;
+                            s = &s[4..];
+                            if let Ok(code) = u32::from_str_radix(hex, 16) {
+                                if let Some(c) = char::from_u32(code) {
+                                    out.push(c);
+                                }
+                            }
+                        }
+                        _ => out.push(esc),
+                    }
+                }
+                _ => out.push(ch),
+            }
+        }
+        return None;
+    }
+    None
+}
+
+fn decode_cover(data: &[u8]) -> Option<CoverArt> {
+    let img = image::load_from_memory(data).ok()?.to_rgb8();
+    let (sw, sh) = (img.width(), img.height());
+    if sw == 0 || sh == 0 {
+        return None;
+    }
+    // Pre-shrink once with Triangle filter so resize never re-decodes JPEG/PNG.
+    let src = if sw.max(sh) > 128 {
+        image::imageops::resize(&img, 128, 128, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    Some(CoverArt { src, cached_size: (0, 0), cached_px: Vec::new() })
+}
+
+/// Triangle downsample -> contrast/saturation boost -> median-cut palette
+/// -> 4x4 Bayer ordered dither.
+fn stylize_cover(
+    src: &image::RgbImage,
+    w: u32,
+    h: u32,
+    colors: usize,
+    dither: f32,
+    saturation: f32,
+    contrast: f32,
+) -> Vec<u32> {
+    let resized = image::imageops::resize(src, w, h, image::imageops::FilterType::Triangle);
+    let raw = resized.as_raw();
+    let n = (w * h) as usize;
+
+    let mut rgb = Vec::with_capacity(n);
+    for i in 0..n {
+        let (r, g, b) = (raw[i * 3] as f32, raw[i * 3 + 1] as f32, raw[i * 3 + 2] as f32);
+        let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        let boost = |v: f32| {
+            let s = luma + (v - luma) * saturation;
+            ((s - 128.0) * contrast + 128.0).clamp(0.0, 255.0) as u8
+        };
+        rgb.push([boost(r), boost(g), boost(b)]);
+    }
+
+    let mut sample = rgb.clone();
+    let palette = median_cut(&mut sample, colors);
+
+    const BAYER: [[f32; 4]; 4] = [
+        [-0.46875, 0.03125, -0.34375, 0.15625],
+        [0.28125, -0.21875, 0.40625, -0.09375],
+        [-0.28125, 0.21875, -0.40625, 0.09375],
+        [0.46875, -0.03125, 0.34375, -0.15625],
+    ];
+
+    let mut out = Vec::with_capacity(n);
+    let wu = w as usize;
+    for y in 0..h as usize {
+        for x in 0..wu {
+            let p = rgb[y * wu + x];
+            let d = BAYER[y & 3][x & 3] * dither;
+            let tr = (p[0] as f32 + d).clamp(0.0, 255.0) as i32;
+            let tg = (p[1] as f32 + d).clamp(0.0, 255.0) as i32;
+            let tb = (p[2] as f32 + d).clamp(0.0, 255.0) as i32;
+            let best = palette
+                .iter()
+                .min_by_key(|c| {
+                    let dr = tr - c[0] as i32;
+                    let dg = tg - c[1] as i32;
+                    let db = tb - c[2] as i32;
+                    dr * dr + dg * dg + db * db
+                })
+                .copied()
+                .unwrap_or(p);
+            out.push(
+                0xFF00_0000
+                    | ((best[0] as u32) << 16)
+                    | ((best[1] as u32) << 8)
+                    | best[2] as u32,
+            );
+        }
+    }
+    out
+}
+
+fn median_cut(pixels: &mut [[u8; 3]], max_colors: usize) -> Vec<[u8; 3]> {
+    if pixels.is_empty() {
+        return Vec::new();
+    }
+    let mut boxes: Vec<(usize, usize)> = vec![(0, pixels.len())];
+    while boxes.len() < max_colors {
+        let Some((bi, axis)) = boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, &(s, e))| e - s > 1)
+            .filter_map(|(i, &(s, e))| {
+                let (mut mn, mut mx) = ([255u8; 3], [0u8; 3]);
+                for p in &pixels[s..e] {
+                    for c in 0..3 {
+                        mn[c] = mn[c].min(p[c]);
+                        mx[c] = mx[c].max(p[c]);
+                    }
+                }
+                let spans = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]];
+                let (ax, &span) = spans.iter().enumerate().max_by_key(|&(_, v)| v)?;
+                (span > 0).then_some((i, ax, (e - s) * span as usize))
+            })
+            .max_by_key(|&(_, _, score)| score)
+            .map(|(i, ax, _)| (i, ax))
+        else {
+            break;
+        };
+        let (s, e) = boxes.swap_remove(bi);
+        let mid = (s + e) / 2;
+        pixels[s..e].select_nth_unstable_by_key(mid - s, |p| p[axis]);
+        boxes.push((s, mid));
+        boxes.push((mid, e));
+    }
+    boxes
+        .into_iter()
+        .map(|(s, e)| {
+            let (mut r, mut g, mut b) = (0u64, 0u64, 0u64);
+            let n = (e - s) as u64;
+            for p in &pixels[s..e] {
+                r += p[0] as u64;
+                g += p[1] as u64;
+                b += p[2] as u64;
+            }
+            [(r / n) as u8, (g / n) as u8, (b / n) as u8]
+        })
+        .collect()
+}
+
+fn parse_lyrics(raw: &str) -> Vec<LyricLine> {
+    let mut timed: Vec<LyricLine> = Vec::new();
+    let mut plain: Vec<LyricLine> = Vec::new();
+
+    for line in raw.lines() {
+        let line = line.trim_start_matches('\u{feff}').trim();
+        let mut rest = line;
+        let mut stamps = Vec::new();
+        while let Some(after_open) = rest.strip_prefix('[') {
+            let Some(close) = after_open.find(']') else { break };
+            let tag = &after_open[..close];
+            if let Some(secs) = parse_lrc_time(tag) {
+                stamps.push(secs);
+                rest = &after_open[close + 1..];
+            } else {
+                // Metadata tag like [ar:...], [ti:...]: skip line.
+                rest = "";
+                break;
+            }
+        }
+        let text = rest.trim();
+        if !stamps.is_empty() {
+            for t in stamps {
+                timed.push(LyricLine { time: Some(t), text: text.to_string() });
+            }
+        } else if !text.is_empty() {
+            plain.push(LyricLine { time: None, text: text.to_string() });
+        }
+    }
+
+    if !timed.is_empty() {
+        timed.sort_by(|a, b| a.time.unwrap_or(0.0).total_cmp(&b.time.unwrap_or(0.0)));
+        timed
+    } else {
+        plain
+    }
+}
+
+fn parse_lrc_time(s: &str) -> Option<f64> {
+    let (m, sec) = s.trim().split_once(':')?;
+    let mins: f64 = m.trim().parse().ok()?;
+    let secs: f64 = sec.trim().replace(',', ".").parse().ok()?;
+    Some(mins * 60.0 + secs)
 }
