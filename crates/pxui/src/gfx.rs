@@ -51,7 +51,7 @@ pub fn grey_level(px: Color) -> usize {
     ((((px >> 16) & 0xFF) + ((px >> 8) & 0xFF) + (px & 0xFF)) / 3) as usize
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,

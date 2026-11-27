@@ -42,10 +42,21 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 - `seek.rs SeekBar { rect, pos, len, id }` — retained node; app sets `pos`/`len`; `frac_at(x)` routes clicks.
 
 ## Composition (app side, `src/ui/`)
-- `layout.rs` builds every rect from `(w, h, inset)`; `slot(0..2)` = prev/play/next, `name_room()` = room left of the buttons.
-- `view.rs` owns the retained `Ui` tree (list, track `Text`, three transport `Button`s, `SeekBar`): `build(&labels)` once, `hit(&Ui,&Layout,x,y) -> Option<Hit>`, `render(&mut Ui,&Model,&Layout,&mut Canvas)` projects model state into the tree each frame (`playing` row raised; bottom-left track name on a flat plate inset by `BAR_GAP`), `render_progress` repaints only the seek strip.
+## Layout (`pxui/src/layout.rs`) — single-axis flex, no stored rects
+```rust
+Track::Fixed(px) | Track::Flex(weight)
+layout::row(area, &tracks, gap, pad, &mut out)      // fills out[i] per child
+layout::column(area, &tracks, gap, pad, &mut out)
+```
+`avail = main - 2*pad - gap*(n-1)`; `remain = avail - Σfixed`; `Flex(w)` gets `remain*w/Σweight`, the last flex child absorbs the integer remainder (no 1 px seams). `remain <= 0` → flex gets 0 (fixed wins). Cross axis = area `- 2*pad`, so `pad` insets both axes: a padded `row` of buttons is shorter than its area, pass pad 0 when the parent already insets.
+
+## Composition (app side, `src/ui/`)
+- `view.rs` owns the retained `Ui` tree and declares the flex tree in three consts: `SCREEN` (list `Flex(1)` + bar `Fixed(BAR_HEIGHT)`), `BAR` (seek + transport row), `TRANSPORT` (name `Flex(1)` + three square buttons). `areas(area) -> Rects { list, bar, seek, name, buttons }` is the only place rects exist, and `hit`/`render`/`seek_frac` all call it — no rect maths in the binary, no stored rects.
+- `build(&labels)` once; `visible_rows(&Ui, area)` derives the list capacity; `render(&mut Ui, &Model, area, &mut Canvas, &Ctx)` projects model state each frame (`playing`/`selected` rows raised; track name on a flat plate inset by `BAR_GAP`); `render_progress` repaints only the seek strip.
+- `app.rs` keeps just the window box (`w`, `h`, `inset`) and builds `area = Rect::new(0, inset, w, h - inset)` on demand.
 
 ## Traps
 - `Rect::contains` is inclusive-exclusive; hit-testing and drawing must use the same rect source or clicks drift.
 - List hit-testing must apply `pad_x` via `inner_x()`; ignoring it makes rows clickable in the margin.
-- One art px = `ART` device px, one font px = `SCALE` device px; mismatch shows as text thicker than the sprites.
+- Flex `pad` insets the cross axis too: a `row` with pad shrinks child heights. Pass 0 when the parent already insets (the transport row relies on the bar's padding).
+- One art px = `SPRITE_SCALE` device px, one font px = `TEXT_SCALE` device px, one icon px = `ICON_SCALE`; mismatch shows as text thicker than the sprites.

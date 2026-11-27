@@ -7,6 +7,7 @@ pub mod font;
 pub mod font_atlas;
 pub mod gfx;
 pub mod icons;
+pub mod layout;
 pub mod platform;
 pub mod theme;
 pub mod view;

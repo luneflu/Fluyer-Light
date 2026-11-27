@@ -5,9 +5,9 @@
 use crate::core::library;
 use crate::core::model::{Action, Changed, Model};
 use crate::input::{Event, Key};
-use crate::ui::layout::Layout;
+
 use crate::ui::view::{self, Ui};
-use fluyer_pxui::gfx::Canvas;
+use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::view::{Ctx, Hit};
 
 pub enum Outcome {
@@ -29,8 +29,11 @@ fn music_dir() -> String {
 
 pub struct App {
     model: Model,
-    layout: Layout,
     ui: Ui,
+    /// Window box; the flex containers derive every rect from it.
+    w: i32,
+    h: i32,
+    inset: i32,
     wheel_accum: f64, // fractional rows not yet scrolled
 }
 
@@ -40,32 +43,37 @@ impl App {
         let tracks = library::scan(&music);
         println!("{} audio files in {music}", tracks.len());
         let model = Model::new(tracks);
-        let layout = Layout::new(w, h, 0);
         let labels: Vec<&str> =
             model.tracks.iter().map(|p| library::label(p)).collect();
         let ui = view::build(&labels);
-        let mut app = Self { model, layout, ui, wheel_accum: 0.0 };
+        let mut app = Self { model, ui, w, h, inset: 0, wheel_accum: 0.0 };
         if !app.model.player.init() {
             println!("audio: engine init failed");
         }
-        app.layout(w, h, 0);
+        app.remap();
         app
     }
 
     pub fn resize(&mut self, w: i32, h: i32) {
-        self.layout(w, h, self.layout.inset);
+        self.w = w;
+        self.h = h;
+        self.remap();
     }
 
     /// Height of the transparent titlebar strip a shell may keep above us.
     #[allow(dead_code)]
     pub fn set_inset(&mut self, px: i32) {
-        self.layout(self.layout.w, self.layout.h, px);
+        self.inset = px;
+        self.remap();
     }
 
-    fn layout(&mut self, w: i32, h: i32, inset: i32) {
-        self.layout = Layout::new(w, h, inset);
-        self.model
-            .set_visible(self.ui.list.visible(self.layout.list_view_h));
+    /// Window box, minus the inset shell strip.
+    fn area(&self) -> Rect {
+        Rect::new(0, self.inset, self.w, (self.h - self.inset).max(0))
+    }
+
+    fn remap(&mut self) {
+        self.model.set_visible(view::visible_rows(&self.ui, self.area()));
     }
 
     /// Map a hit-token id to a core action, flipping the pressed button.
@@ -83,7 +91,7 @@ impl App {
                 self.ui.next.down = true;
                 Action::Step(1)
             }
-            view::ID_SEEK => Action::Seek(self.layout.seek.frac_at(x)),
+            view::ID_SEEK => Action::Seek(view::seek_frac(self.area(), x)),
             n if n >= view::ROW_BASE && n < view::ROW_BASE + self.model.len() as u64 => {
                 Action::Select((n - view::ROW_BASE) as usize)
             }
@@ -120,7 +128,7 @@ impl App {
                 Action::Scroll(whole as i32)
             }
             Event::Tick => Action::Tick,
-            Event::MouseDown { x, y } => match view::hit(&self.ui, &self.layout, x, y) {
+            Event::MouseDown { x, y } => match view::hit(&self.ui, self.area(), x, y) {
                 Some(Hit(id)) => self.dispatch(id, x),
                 None => return Outcome::Idle,
             },
@@ -142,11 +150,13 @@ impl App {
 
     pub fn draw(&mut self, c: &mut Canvas) {
         let ctx = Ctx::default();
-        view::render(&mut self.ui, &self.model, &self.layout, c, &ctx);
+        let area = self.area();
+        view::render(&mut self.ui, &self.model, area, c, &ctx);
     }
 
     #[allow(dead_code)] // available for partial-present backends
     pub fn draw_progress(&mut self, c: &mut Canvas) {
-        view::render_progress(&mut self.ui, &self.model, &self.layout, c);
+        let area = self.area();
+        view::render_progress(&mut self.ui, &self.model, area, c);
     }
 }

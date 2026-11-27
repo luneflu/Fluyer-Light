@@ -8,9 +8,8 @@ main.rs  winit loop, Presenter, event → app
     core/   model.rs  Model { tracks, selected, player } + Action + Changed
             player.rs transport over fluyer-audio
             library.rs fs scan of 15 audio extensions
-    ui/     layout.rs Layout::new(w,h,inset) → rects, slot(i), name_room
-            view.rs   owned Ui tree (build/render/hit) — retained, projects Model in
-    fluyer-pxui   gfx, view(::View/Hit), font, theme, widgets, platform::Presenter
+    ui/     view.rs   owned Ui tree + flex consts; areas() derives every rect
+    fluyer-pxui   gfx, view(::View/Hit), layout(flex), font, theme, widgets, platform::Presenter
     fluyer-audio  flat fns: init/play/toggle/seek/is_playing/progress/quit
 ```
 
