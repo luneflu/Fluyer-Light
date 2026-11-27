@@ -103,7 +103,10 @@ int flp_resize(int w, int h) {
 }
 
 void *flp_buffer(void) {
-  return g_surf[g_back] ? IOSurfaceGetBaseAddress(g_surf[g_back]) : NULL;
+  IOSurfaceRef s = g_surf[g_back];
+  if (!s) return NULL;
+  IOSurfaceLock(s, 0, NULL);
+  return IOSurfaceGetBaseAddress(s);
 }
 int flp_stride(void) {
   return g_surf[g_back] ? (int)(IOSurfaceGetBytesPerRow(g_surf[g_back]) / 4) : 0;
@@ -116,10 +119,13 @@ int flp_height(void) { return g_h; }
 /* Hand the freshly drawn buffer to the layer and flip: the compositor keeps showing
    the other surface, so it can never sample a half-written frame. */
 void flp_flush(void) {
+  IOSurfaceRef s = g_surf[g_back];
+  if (!s) return;
+  IOSurfaceUnlock(s, 0, NULL);
   if (!g_layer) return;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
-  g_layer.contents = (__bridge id)g_surf[g_back];
+  g_layer.contents = (__bridge id)s;
   [g_layer setContentsChanged];
   [CATransaction commit];
   g_back ^= 1;
