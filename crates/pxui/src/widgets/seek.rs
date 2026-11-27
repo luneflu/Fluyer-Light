@@ -16,7 +16,7 @@ pub struct SeekBar {
 
 /// Progress fill sits inside the plate's bevel. Both `progress_px` and `frac_at`
 /// work on this inner track, so the drawn fill and the click position agree.
-const BOX_INSET: i32 = 1;
+const BOX_INSET: i32 = 2;
 
 impl SeekBar {
     /// Track inside the bevel: the only rect progress maths may use.
