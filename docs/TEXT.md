@@ -7,9 +7,9 @@ cargo run -p fluyer-pxui --release --example gen_font -- <size>
 ```
 Default `48`. Only `size` 16/32/48 are antialiasing-free (1/2/3 mask px strokes).
 
-## Current bake: size 48, SCALE 2
+## Current bake: size 48
 - `SIZE 48, ASCENT 36, DESCENT 9, LINE_HEIGHT 45`.
-- One `theme::SCALE` multiplies every baked px (atlas, box sprites, icon masks): `SIZE 48` at `SCALE 2` = a 96 px line box. Proportions come from asset pixel sizes — shrinking text means re-baking the atlas, not adding a second scale.
+- Text draws at 1 atlas px = 1 design px (`LINE_HEIGHT 45` design px). The presenter upscales the frame by `theme::SCALE`, so the line box is `45 * SCALE` device px. Shrinking text means re-baking the atlas at a smaller `-- <size>`.
 - Shading, rule order: outside the mask → `#C17748` on the empty pixel directly under ink (outer silhouette only) → else nothing; ink with no ink above or left → `#502205` (wall); else `#6B3411` (groove floor).
 - Silhouette identical to the mask; no outline, no blur, no dither — carving reads as debossed into the plank. One style only, no variants.
 

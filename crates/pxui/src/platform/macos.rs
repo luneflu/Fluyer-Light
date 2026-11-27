@@ -31,12 +31,14 @@ fn ns_view(window: &Window) -> Option<*mut c_void> {
     }
 }
 
-/// macOS canvases are in window points, so physical pixels come back to points.
+/// macOS canvases are in window points, so physical pixels come back to points,
+/// then down to design px: the compositor upscales the frame by `SCALE`.
 fn design(window: &Window, size: PhysicalSize<u32>) -> (i32, i32) {
     let s = window.scale_factor();
+    let scale = crate::theme::SCALE as f64;
     (
-        (size.width as f64 / s).round().max(1.0) as i32,
-        (size.height as f64 / s).round().max(1.0) as i32,
+        (size.width as f64 / s / scale).round().max(1.0) as i32,
+        (size.height as f64 / s / scale).round().max(1.0) as i32,
     )
 }
 
@@ -64,9 +66,10 @@ impl Presenter {
         }
     }
 
-    /// Cursor in design px: points, unscaled.
+    /// Cursor in design px: points, divided by the buffer scale.
     pub fn cursor(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
-        (p.x as i32, p.y as i32)
+        let s = crate::theme::SCALE as f64;
+        ((p.x / s) as i32, (p.y / s) as i32)
     }
 
     /// Hand the caller the back buffer, then flip it to the screen.

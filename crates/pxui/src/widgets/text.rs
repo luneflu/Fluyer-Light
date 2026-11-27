@@ -18,7 +18,7 @@ pub struct Text {
 
 impl Text {
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), scale: theme::SCALE, fg: theme::FOREGROUND, wood: true }
+        Self { text: text.into(), scale: 1, fg: theme::FOREGROUND, wood: true }
     }
 
     /// Idempotent relabel; no allocation when the text is unchanged.

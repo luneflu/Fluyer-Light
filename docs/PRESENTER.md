@@ -12,16 +12,17 @@ platform::reexec_nano_off()
 ```
 
 ## macOS (`macos.rs` + `present.m`)
-- One `BGRA` IOSurface (int `0x42475241`) at design px as the NSView layer `contents`; compositor nearest-upscales. Buffer = `w*h*4`, not backing store `w*h*16`.
+- One `BGRA` IOSurface (int `0x42475241`) at design px as the NSView layer `contents`; compositor nearest-upscales by `theme::SCALE`. Buffer = `w*h*4`, not backing store `w*h*16`.
 - `contentsScale 1.0`, `kCAGravityTopLeft`, nearest min/mag, `setContentsChanged` inside a disabled-actions transaction.
 - Canvas in points: `Canvas::with_stride(px, w, h, flp_stride())`.
 - Built by `crates/pxui/build.rs` with `clang -O2 -fobjc-arc`; links `Cocoa, QuartzCore, IOSurface` + `objc` as a lib (framework `objc` does not exist).
 
 ## Windows/Linux (`softbuffer_presenter.rs`)
-- Buffers are physical-px sized (softbuffer blits 1:1); repeat `present()` each frame.
+- Buffers are physical-px sized (softbuffer blits 1:1), so the presenter renders into a design-px `scratch: Vec<u32>` and `gfx::magnify`s it by `theme::SCALE` on present. Scratch resizes with the surface, never per frame.
 
 ## Traps
 - Resizing on macOS must allocate a new IOSurface and a fresh CALayer; assigning `layer.contents` in place stops CoreAnimation repainting.
-- Cursor mapping is per backend: points on macOS, physical px on softbuffer. Scaling twice makes every click land at double coords.
+- `theme::SCALE` is applied exactly once, in the presenter: `size()`/`cursor()` return design px (physical or points divided by SCALE). Scaling again in a widget or the app lands clicks at double coords.
+- macOS: the design-px IOSurface is SCALE times smaller than the view; the compositor upscales it, so `design()` divides points by SCALE. softbuffer needs the explicit magnify loop.
 - `CALayer -setContentsChanged` is SPI: needs a category declaration to compile.
 - softbuffer's buffer is not persistent (freshly zeroed on macOS), so never rely on previous contents for partial repaints.

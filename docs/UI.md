@@ -25,8 +25,8 @@ RAMPS grey -> colour, dark -> light, stops [0,40,110,180,255]
   LIST_RAMP    B48048 B48048 DBB083 E8C196 F7D0A7   // flat rows
   ACTIVE_RAMP  6C320F 6C320F 8F4B21 9D562A C17748   // raised: buttons + active row
   PLAYING_RAMP 271105 271105 41200E 502813 5F3119   // now-playing plate + seek trough
-SCALE 2 (all baked px)  BAR_PAD 8  BAR_GAP 8
-SEEK_H 8*SCALE  TRANSPORT_SIZE FLAT_W*SCALE  BAR_H PAD+SEEK_H+GAP+ICON+PAD
+SCALE 2 (buffer upscale, applied by the presenter)  BAR_PAD 8  BAR_GAP 8
+SEEK_H 8  TRANSPORT_SIZE FLAT_W  BAR_H PAD+SEEK_H+GAP+ICON+PAD
 LIST_PAD_X 24  LIST_PAD_Y 0  LIST_GAP 24
 ```
 Reskin a surface by editing that ramp's colour list — the sprites are greyscale, so `flat.png`/`raised.png` inherit any palette. `flat.png` has no black, so its `0` stop is unused (repeat the darkest colour). Text and icons are flat tints (`Text::fg`, `Image::fg`), never ramped.
@@ -61,4 +61,4 @@ layout::column(area, &tracks, gap, pad, &mut out)
 - `Rect::contains` is inclusive-exclusive; hit-testing and drawing must use the same rect source or clicks drift.
 - List hit-testing must apply `pad_x` via `inner_x()`; ignoring it makes rows clickable in the margin.
 - Flex `pad` insets the cross axis too: a `row` with pad shrinks child heights. Pass 0 when the parent already insets (the transport row relies on the bar's padding).
-- One `SCALE` for every baked px (text atlas, box sprites, icon masks): proportions come from the asset pixel sizes, so re-bake the atlas (`gen_font -- <size>`) instead of adding a second scale.
+- Widgets draw at 1 art px = 1 design px. `theme::SCALE` is only the presenter's whole-frame upscale; a component never multiplies it itself.

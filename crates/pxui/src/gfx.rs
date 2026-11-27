@@ -362,3 +362,22 @@ impl<'a> Canvas<'a> {
         }
     }
 }
+
+/// Nearest-neighbour upscale of a whole frame: `src` is design px, `dst` is the
+/// presented buffer. Source coords are clamped so a size that does not divide
+/// evenly leaves no unpainted stripe. Zero allocation.
+pub fn magnify(dst: &mut [u32], dw: i32, dh: i32, src: &[u32], sw: i32, sh: i32, scale: i32) {
+    let s = scale.max(1);
+    if sw <= 0 || sh <= 0 {
+        return;
+    }
+    for y in 0..dh {
+        let sy = (y / s).min(sh - 1);
+        let src_row = &src[(sy * sw) as usize..(sy * sw + sw) as usize];
+        let dst_row = &mut dst[(y * dw) as usize..(y * dw + dw) as usize];
+        for x in 0..dw {
+            let sx = (x / s).min(sw - 1);
+            dst_row[x as usize] = src_row[sx as usize];
+        }
+    }
+}

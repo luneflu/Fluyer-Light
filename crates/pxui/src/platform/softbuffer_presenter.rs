@@ -1,6 +1,6 @@
-// Windows/Linux presenter: softbuffer. Buffers are backing-store sized because
-// softbuffer blits 1:1, and its buffer contents are not persistent, so every
-// present repaints the whole frame.
+// Windows/Linux presenter: softbuffer. softbuffer blits 1:1, so the app is
+// rendered into a design-px scratch buffer and nearest-upscaled by `theme::SCALE`
+// on present. Buffer contents are not persistent, so every present repaints.
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -8,11 +8,13 @@ use std::rc::Rc;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
-use crate::gfx::Canvas;
+use crate::gfx::{self, Canvas};
+use crate::theme::SCALE;
 
 pub struct Presenter {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
-    size: (i32, i32),
+    size: (i32, i32), // physical px
+    scratch: Vec<u32>,
 }
 
 impl Presenter {
@@ -20,13 +22,14 @@ impl Presenter {
         let surface = softbuffer::Context::new(window.clone())
             .and_then(|ctx| softbuffer::Surface::new(&ctx, window.clone()))
             .ok()?;
-        let mut p = Self { surface, size: (0, 0) };
+        let mut p = Self { surface, size: (0, 0), scratch: Vec::new() };
         p.resize(window, size);
         Some(p)
     }
 
+    /// Design px: the window box divided by the buffer scale.
     pub fn size(&self) -> (i32, i32) {
-        self.size
+        (self.size.0 / SCALE, self.size.1 / SCALE)
     }
 
     pub fn resize(&mut self, _window: &Window, size: PhysicalSize<u32>) {
@@ -35,19 +38,29 @@ impl Presenter {
         };
         if self.surface.resize(w, h).is_ok() {
             self.size = (w.get() as i32, h.get() as i32);
+            let (dw, dh) = self.size();
+            self.scratch.resize((dw * dh) as usize, 0);
         }
     }
 
-    /// Cursor in design px: softbuffer canvases are physical px.
+    /// Cursor in design px: physical px divided by the buffer scale.
     pub fn cursor(&self, p: PhysicalPosition<f64>) -> (i32, i32) {
-        (p.x as i32, p.y as i32)
+        let s = SCALE as f64;
+        ((p.x / s) as i32, (p.y / s) as i32)
     }
 
     pub fn draw(&mut self, f: impl FnOnce(&mut Canvas)) {
-        let (w, h) = self.size;
+        let (pw, ph) = self.size;
+        if pw <= 0 || ph <= 0 {
+            return;
+        }
+        let (dw, dh) = (pw / SCALE, ph / SCALE);
+        {
+            let mut c = Canvas::new(&mut self.scratch, dw, dh);
+            f(&mut c);
+        }
         let Ok(mut buf) = self.surface.buffer_mut() else { return };
-        let mut c = Canvas::new(&mut buf, w, h);
-        f(&mut c);
+        gfx::magnify(&mut buf, pw, ph, &self.scratch, dw, dh, SCALE);
         let _ = buf.present();
     }
 }
