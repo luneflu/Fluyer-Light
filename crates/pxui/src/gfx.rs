@@ -136,7 +136,13 @@ impl<'a> Canvas<'a> {
     /// Restrict drawing (and marks) to `r` until changed. Containers use it so
     /// scrolled children never paint outside their box.
     pub fn set_clip(&mut self, r: Rect) {
-        self.clip = self.clip_rect(r);
+        // Absolute, not intersected with the current clip: callers save the old
+        // rect and restore it, so intersecting would ratchet the clip smaller.
+        let x0 = r.x.max(0);
+        let y0 = r.y.max(0);
+        let x1 = (r.x + r.w).min(self.w);
+        let y1 = (r.y + r.h).min(self.h);
+        self.clip = Rect::new(x0, y0, (x1 - x0).max(0), (y1 - y0).max(0));
     }
 
     /// `r` intersected with the window and the active clip rect.
