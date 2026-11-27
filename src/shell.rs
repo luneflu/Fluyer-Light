@@ -31,6 +31,7 @@ struct Shell {
     cursor: (f64, f64), // design px
     mods: ModifiersState,
     last_tick: Instant,
+    last_title_click: Option<(Instant, (i32, i32))>,
     early_frames: u8,
     quit: bool,
 }
@@ -95,12 +96,19 @@ impl ApplicationHandler for Handler {
         if self.shell.is_some() {
             return;
         }
-        let window = match el.create_window(
-            Window::default_attributes()
-                .with_title("fluyer-light")
-                .with_inner_size(LogicalSize::new(W, H))
-                .with_min_inner_size(LogicalSize::new(64, 48)),
-        ) {
+        let attrs = Window::default_attributes()
+            .with_title("fluyer-light")
+            .with_inner_size(LogicalSize::new(W, H))
+            .with_min_inner_size(LogicalSize::new(64, 48));
+        #[cfg(target_os = "macos")]
+        let attrs = {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            attrs
+                .with_titlebar_transparent(true)
+                .with_fullsize_content_view(true)
+                .with_title_hidden(true)
+        };
+        let window = match el.create_window(attrs) {
             Ok(w) => Rc::new(w),
             Err(e) => {
                 eprintln!("window: {e}");
@@ -117,13 +125,17 @@ impl ApplicationHandler for Handler {
         };
 
         let design = presenter.size();
+        let mut app = App::new(design.0, design.1);
+        #[cfg(target_os = "macos")]
+        app.set_inset(28 / fluyer_pxui::theme::SCALE);
         let mut sh = Shell {
             window,
             presenter,
-            app: App::new(design.0, design.1),
+            app,
             cursor: (0.0, 0.0),
             mods: ModifiersState::empty(),
             last_tick: Instant::now(),
+            last_title_click: None,
             early_frames: EARLY_FRAMES,
             quit: false,
         };
@@ -145,7 +157,24 @@ impl ApplicationHandler for Handler {
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => match state {
                 ElementState::Pressed => {
                     let (x, y) = (sh.cursor.0 as i32, sh.cursor.1 as i32);
-                    sh.dispatch(Event::MouseDown { x, y });
+                    if y < sh.app.inset() {
+                        let now = Instant::now();
+                        let dbl = sh.last_title_click.is_some_and(|(t, (lx, ly))| {
+                            now.duration_since(t) <= Duration::from_millis(450)
+                                && (x - lx).abs() <= 2
+                                && (y - ly).abs() <= 2
+                        });
+                        if dbl {
+                            sh.last_title_click = None;
+                            sh.window.set_maximized(!sh.window.is_maximized());
+                        } else {
+                            sh.last_title_click = Some((now, (x, y)));
+                            let _ = sh.window.drag_window();
+                        }
+                    } else {
+                        sh.last_title_click = None;
+                        sh.dispatch(Event::MouseDown { x, y });
+                    }
                 }
                 ElementState::Released => sh.dispatch(Event::MouseUp),
             },

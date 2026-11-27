@@ -23,7 +23,7 @@ platform::reexec_nano_off()
 - Buffers are physical-px sized (softbuffer blits 1:1), so the presenter renders into a persistent design-px `scratch: Vec<u32>` and `gfx::magnify_rect`s only the canvas dirty rect by `theme::SCALE`. A progress tick therefore repaints one strip, not the frame; scratch resizes with the surface, never per frame.
 
 ## Traps
-- Resizing on macOS must allocate a new IOSurface and a fresh CALayer; assigning `layer.contents` in place stops CoreAnimation repainting.
+- Resizing on macOS keeps the single `CALayer` sublayer (`[v.layer addSublayer:g_layer]`, `kCALayerWidthSizable | kCALayerHeightSizable`) and swaps only the backing `IOSurface`s; never assign `v.layer` directly because `fullsize_content_view` makes `v` layer-backed so AppKit overwrites `v.layer.contents` with gray on resize.
 - `theme::SCALE` is applied exactly once, in the presenter: `size()`/`cursor()` return design px (physical or points divided by SCALE). Scaling again in a widget or the app lands clicks at double coords.
 - macOS: the design-px IOSurface is SCALE times smaller than the view; the compositor upscales it, so `design()` divides points by SCALE. softbuffer needs the explicit magnify loop.
 - `CALayer -setContentsChanged` is SPI: needs a category declaration to compile.

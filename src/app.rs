@@ -56,6 +56,10 @@ impl App {
         self.remap();
     }
 
+    pub fn inset(&self) -> i32 {
+        self.inset
+    }
+
     /// Window box, minus the inset shell strip.
     fn area(&self) -> Rect {
         Rect::new(0, self.inset, self.w, (self.h - self.inset).max(0))

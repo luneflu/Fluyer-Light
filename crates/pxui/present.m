@@ -31,10 +31,11 @@ static IOSurfaceRef make_surface(int w, int h) {
 
 static CALayer *make_layer(IOSurfaceRef s) {
   CALayer *l = [CALayer layer];
-  l.contents = (__bridge id)s;
+  if (s) l.contents = (__bridge id)s;
   l.opaque = YES;
   l.contentsScale = 1.0;              /* 1 design px per point */
   l.contentsGravity = kCAGravityResize; /* nearest-upscale design surface to fill view bounds */
+  l.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
   l.magnificationFilter = kCAFilterNearest;
   l.minificationFilter = kCAFilterNearest;
   return l;
@@ -57,12 +58,12 @@ int flp_attach(void *nsview, int w, int h) {
   g_cap_h = chh;
   g_w = w;
   g_h = h;
+  v.wantsLayer = YES;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
   g_layer = make_layer(g_surf[0]);
-  g_layer.frame = v.bounds;
-  v.layer = g_layer;
-  v.wantsLayer = YES;
+  g_layer.frame = v.layer.bounds;
+  [v.layer addSublayer:g_layer];
   [CATransaction commit];
   [CATransaction flush];
   return 1;
@@ -73,7 +74,6 @@ int flp_attach(void *nsview, int w, int h) {
 int flp_resize(int w, int h) {
   if (!g_view || w < 1 || h < 1) return 0;
   if (w == g_cap_w && h == g_cap_h) {
-    g_layer.frame = g_view.bounds;
     return 1;
   }
   int cw = w;
@@ -82,15 +82,7 @@ int flp_resize(int w, int h) {
   IOSurfaceRef s1 = make_surface(cw, chh);
   if (!s0 || !s1) return 0;
   IOSurfaceRef old0 = g_surf[0], old1 = g_surf[1];
-  CALayer *l = make_layer(s0);
   g_back = 0;
-  l.frame = g_view.bounds;
-  [CATransaction begin];
-  [CATransaction setDisableActions:YES];
-  g_view.layer = l;
-  [CATransaction commit];
-  g_layer = l;
-  g_layer.frame = g_view.bounds;
   g_surf[0] = s0;
   g_surf[1] = s1;
   g_cap_w = cw;
@@ -125,6 +117,7 @@ void flp_flush(void) {
   if (!g_layer) return;
   [CATransaction begin];
   [CATransaction setDisableActions:YES];
+  g_layer.frame = g_view.layer.bounds;
   g_layer.contents = (__bridge id)s;
   [g_layer setContentsChanged];
   [CATransaction commit];
