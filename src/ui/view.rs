@@ -173,7 +173,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
             (r.name.w - 2 * BAR_GAP).max(0),
             r.name.h,
         );
-        ui.track.set(&fit(library::label(path), inner.w, 1));
+        ui.track.set(&fluyer_pxui::font::fit_text(library::label(path), inner.w, 1));
         ui.track.render(c, ctx, inner);
     }
 
@@ -197,21 +197,3 @@ pub fn render_progress(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
     ui.seek.render(c, &ctx, r.seek);
 }
 
-/// Longest prefix that fits `room` design px, ellipsised with "..".
-fn fit(text: &str, room: i32, text_scale: i32) -> String {
-    if fluyer_pxui::font::text_width(text, text_scale) <= room {
-        return text.to_string();
-    }
-    let mut out = String::new();
-    for ch in text.chars() {
-        let mut probe = out.clone();
-        probe.push(ch);
-        probe.push_str("..");
-        if fluyer_pxui::font::text_width(&probe, text_scale) > room {
-            break;
-        }
-        out.push(ch);
-    }
-    out.push_str("..");
-    out
-}

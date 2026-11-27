@@ -94,3 +94,22 @@ pub fn draw(canvas: &mut Canvas, text: &str, x: i32, y: i32, scale: i32, color: 
         pen += g.adv as i32 * scale;
     }
 }
+
+/// Longest prefix of `text` that fits `room`, ellipsised with "..".
+pub fn fit_text(text: &str, room: i32, scale: i32) -> String {
+    if text_width(text, scale) <= room {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let mut probe = out.clone();
+        probe.push(ch);
+        probe.push_str("..");
+        if text_width(&probe, scale) > room {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push_str("..");
+    out
+}

@@ -99,6 +99,7 @@ impl View for ListView {
             };
             if let Some(child) = self.children.get_mut(i) {
                 child.set_fg(fg);
+                child.set_max_width(r.w);
                 child.render(cv, ctx, r);
             }
         }

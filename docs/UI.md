@@ -36,7 +36,7 @@ Every component implements `View`: `render(&mut self, cv, ctx, area)`, `hit(at, 
 
 ## Widgets (`pxui/src/widgets/`, one file each)
 - `view.rs` — `View` trait, `Ctx` (animation hook), `Hit`.
-- `text.rs Text { text, scale, fg, wood }` — direct-data; owns its `String`, measures via the baked atlas; solid ink or bevel-wood sprite.
+- `text.rs Text { text, scale, fg, wood, max_w }` — direct-data; owns its `String`; `max_w` (set by containers via `View::set_max_width`) ellipsises to `font::fit_text` into a cached `shown` string, so only a relabel/resize re-measures. Solid ink or bevel-wood sprite.
 - `image.rs Image { sprite: Sprite { px, w, h }, fg, scale }` — draws a baked mask sprite in one flat colour (`blit_masked_tint`), centred in its area; `Sprite` is `Copy` so icons share baked art.
 - `button.rs Button { id, icon: Option<Image>, chrome, pad, down }` — clickable node; `hit` returns `Hit(id)`; raised plate at rest, flat plate while `down`; icon inset by `pad`; `measure` = `TRANSPORT_SIZE`.
 - `list.rs ListView { children: Vec<Box<dyn View>>, id_base, scroll: i32 px, selected, playing, pad_x, pad_y, gap }` — `scroll` is a pixel offset (`row_y = area.y + pad_y + i*stride - scroll`), `pad_y` insets the list top (and bottom capacity)/hit test, `row_h = ink + 2*pad_y`; positions/clips/scrolls child rows, answers a visible row `i` with `Hit(id_base+i)`. Per-row state: inactive = `LIST_RAMP` flat + `LIST_TEXT` ink, playing = `PLAYING_RAMP` flat + `ACCENT` ink, active = `ACTIVE_RAMP` raised + `FOREGROUND` ink. Ink goes through `View::set_fg`, so the list tints children without knowing their type.
