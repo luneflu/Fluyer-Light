@@ -18,17 +18,6 @@ pub enum Outcome {
     Quit,
 }
 
-/// Library root. Windows has no fixed user path, so derive it from the profile.
-#[cfg(target_os = "macos")]
-fn music_dir() -> String {
-    "/Users/alvindimas05/Music/The Meaning of Life".to_string()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn music_dir() -> String {
-    "E:\\Music".to_string()
-}
-
 pub struct App {
     model: Model,
     ui: Ui,
@@ -41,9 +30,9 @@ pub struct App {
 
 impl App {
     pub fn new(w: i32, h: i32) -> Self {
-        let music = music_dir();
-        let tracks = library::scan(&music);
-        println!("{} audio files in {music}", tracks.len());
+        let music = crate::config::music_dir();
+        let tracks = library::scan(&music.to_string_lossy());
+        println!("{} audio files in {}", tracks.len(), music.display());
         let model = Model::new(tracks);
         let labels: Vec<&str> =
             model.tracks.iter().map(|p| library::label(p)).collect();
@@ -162,5 +151,10 @@ impl App {
     pub fn draw_progress(&mut self, c: &mut Canvas) {
         let area = self.area();
         view::render_progress(&mut self.ui, &self.model, area, c);
+    }
+
+    /// Release OS resources (audio device/decoder) on the way out.
+    pub fn quit(&mut self) {
+        self.model.player.quit();
     }
 }

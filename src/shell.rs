@@ -1,0 +1,201 @@
+// shell: the winit side of the app. Owns window, presenter and the event loop;
+// translates platform events into `input::Event` and presents on demand. All
+// winit types stop here — `app`, `ui` and `core` never see them.
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
+use winit::window::{Window, WindowId};
+
+use fluyer_pxui::platform::Presenter;
+
+use crate::app::{App, Outcome};
+use crate::input::{Event, Key, Mods};
+
+const W: u32 = 800;
+const H: u32 = 450;
+const TICK: Duration = Duration::from_millis(250);
+
+/// How many extra paints at startup: the window can appear after the first one.
+const EARLY_FRAMES: u8 = 4;
+
+struct Shell {
+    window: Rc<Window>,
+    presenter: Presenter,
+    app: App,
+    cursor: (f64, f64), // design px
+    mods: ModifiersState,
+    last_tick: Instant,
+    early_frames: u8,
+    quit: bool,
+}
+
+impl Shell {
+    fn present(&mut self) {
+        self.presenter.draw(|c| self.app.draw(c));
+    }
+
+    /// Seek strip only. The presenter's scratch buffer keeps the last frame, so
+    /// a progress tick costs one small rect, not a full repaint.
+    fn present_progress(&mut self) {
+        self.presenter.draw(|c| self.app.draw_progress(c));
+    }
+
+    fn dispatch(&mut self, ev: Event) {
+        match self.app.handle(ev) {
+            Outcome::Quit => self.quit = true,
+            Outcome::Redraw => self.present(),
+            Outcome::Progress => self.present_progress(),
+            Outcome::Idle => {}
+        }
+    }
+
+    fn resize(&mut self, size: winit::dpi::PhysicalSize<u32>) {
+        self.presenter.resize(&self.window, size);
+        self.app.resize(self.presenter.size().0, self.presenter.size().1);
+        self.present();
+    }
+}
+
+fn map_key(k: PhysicalKey) -> Key {
+    let PhysicalKey::Code(c) = k else { return Key::Other };
+    match c {
+        KeyCode::Escape => Key::Escape,
+        KeyCode::KeyQ => Key::Q,
+        KeyCode::Enter => Key::Enter,
+        KeyCode::Space => Key::Space,
+        KeyCode::ArrowLeft => Key::Left,
+        KeyCode::ArrowRight => Key::Right,
+        KeyCode::ArrowUp => Key::Up,
+        KeyCode::ArrowDown => Key::Down,
+        _ => Key::Other,
+    }
+}
+
+fn map_mods(m: ModifiersState) -> Mods {
+    Mods::new(m.super_key(), m.shift_key(), m.control_key(), m.alt_key())
+}
+
+struct Handler {
+    shell: Option<Shell>,
+}
+
+impl ApplicationHandler for Handler {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.shell.is_some() {
+            return;
+        }
+        let window = match el.create_window(
+            Window::default_attributes()
+                .with_title("fluyer-low")
+                .with_inner_size(LogicalSize::new(W, H))
+                .with_min_inner_size(LogicalSize::new(64, 48)),
+        ) {
+            Ok(w) => Rc::new(w),
+            Err(e) => {
+                eprintln!("window: {e}");
+                el.exit();
+                return;
+            }
+        };
+
+        let size = window.inner_size();
+        let Some(presenter) = Presenter::attach(&window, size) else {
+            eprintln!("presenter attach failed");
+            el.exit();
+            return;
+        };
+
+        let design = presenter.size();
+        let mut sh = Shell {
+            window,
+            presenter,
+            app: App::new(design.0, design.1),
+            cursor: (0.0, 0.0),
+            mods: ModifiersState::empty(),
+            last_tick: Instant::now(),
+            early_frames: EARLY_FRAMES,
+            quit: false,
+        };
+        sh.resize(size);
+        self.shell = Some(sh);
+    }
+
+    fn window_event(&mut self, _el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let Some(sh) = self.shell.as_mut() else { return };
+        match event {
+            WindowEvent::CloseRequested => sh.quit = true,
+            WindowEvent::Resized(size) => sh.resize(size),
+            WindowEvent::RedrawRequested => sh.present(),
+            WindowEvent::ModifiersChanged(m) => sh.mods = m.state(),
+            WindowEvent::CursorMoved { position, .. } => {
+                let (x, y) = sh.presenter.cursor(position);
+                sh.cursor = (x as f64, y as f64);
+            }
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => match state {
+                ElementState::Pressed => {
+                    let (x, y) = (sh.cursor.0 as i32, sh.cursor.1 as i32);
+                    sh.dispatch(Event::MouseDown { x, y });
+                }
+                ElementState::Released => sh.dispatch(Event::MouseUp),
+            },
+            WindowEvent::MouseWheel { delta, .. } => {
+                // Positive wheel = scroll up, so negate; keep px vs lines apart.
+                let (rows, pixels) = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => (-(y as f64), false),
+                    MouseScrollDelta::PixelDelta(p) => (-p.y, true),
+                };
+                if rows != 0.0 {
+                    sh.dispatch(Event::Wheel { rows, pixels });
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if event.state != ElementState::Pressed || event.repeat {
+                    return;
+                }
+                let key = map_key(event.physical_key);
+                sh.dispatch(Event::Key { key, mods: map_mods(sh.mods) });
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        if let Some(sh) = self.shell.as_mut() {
+            if sh.quit {
+                el.exit();
+                return;
+            }
+            if sh.early_frames > 0 {
+                // Window can come on screen after the first present; repaint a few
+                // times so the first paint is never lost.
+                sh.early_frames -= 1;
+                sh.present();
+            }
+            if sh.last_tick.elapsed() >= TICK {
+                sh.last_tick = Instant::now();
+                sh.dispatch(Event::Tick);
+            }
+        }
+        el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + TICK));
+    }
+
+    fn exiting(&mut self, _el: &ActiveEventLoop) {
+        // Teardown goes through the app so the audio device is released.
+        if let Some(mut sh) = self.shell.take() {
+            sh.app.quit();
+        }
+    }
+}
+
+/// Run the app to completion.
+pub fn run() {
+    let el = EventLoop::new().expect("event loop");
+    let mut h = Handler { shell: None };
+    el.run_app(&mut h).expect("run");
+}
