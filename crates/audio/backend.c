@@ -1,7 +1,8 @@
-/* audio: miniaudio only. One device + one decoder for every OS; the decoder is
-   configured to the device's own rate so the common case is bit-perfect.
-   Decode runs straight in the audio callback, no worker thread, no ring buffer.
-   Files loop: EOF seeks to 0 and refills the remainder of the period. */
+/* backend: the `au_*` surface from src/lib.rs. miniaudio only: one device + one
+   decoder for every OS; the decoder is configured to the device's own rate so the
+   common case is bit-perfect. Decode runs straight in the audio callback, no
+   worker thread, no ring buffer. Files loop: EOF seeks to 0 and refills the
+   remainder of the period. */
 
 #define MA_NO_ENCODING
 #define MA_NO_RESOURCE_MANAGER

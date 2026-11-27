@@ -9,9 +9,8 @@ is_playing() -> bool        progress() -> (pos, len)          quit()
 ```
 
 ## Backend: miniaudio (single path, every OS)
-- `miniaudio.h` vendored (v0.11.26, public domain / MIT-0), compiled by
-  `crates/audio/build.rs` via `cc` — no extra build system, no Rust dep.
-- One `ma_device` + one `ma_decoder`. `audio.c` is the only C file; `src/lib.rs`
+- `vendor/miniaudio.h` vendored (v0.11.26, public domain / MIT-0), compiled by `crates/audio/build.rs` via `cc` — no extra build system, no Rust dep.
+- One `ma_device` + one `ma_decoder`. `backend.c` is the only C file (miniaudio vendored in `vendor/`); `src/lib.rs`
   declares the same `au_*` externs on every platform.
 - Output backends come free: CoreAudio, WASAPI, ALSA/Pulse, AAudio, OpenSL.
 - Built with `MA_NO_ENCODING`, `MA_NO_RESOURCE_MANAGER`, `MA_NO_NODE_GRAPH`,

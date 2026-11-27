@@ -1,11 +1,12 @@
-// Audio: miniaudio only, one build path for every OS.
+// Audio: miniaudio only, one build path for every OS. `backend.c` implements the
+// `au_*` surface that `src/lib.rs` declares; `vendor/miniaudio.h` is vendored.
 
 fn main() {
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     let mut b = cc::Build::new();
-    b.file("audio.c")
-        .include(".")
+    b.file("backend.c")
+        .include("vendor")
         .warnings(false)
         .opt_level(2)
         .flag_if_supported("-pthread");
@@ -28,6 +29,6 @@ fn main() {
         _ => {}
     }
 
-    println!("cargo:rerun-if-changed=audio.c");
-    println!("cargo:rerun-if-changed=miniaudio.h");
+    println!("cargo:rerun-if-changed=backend.c");
+    println!("cargo:rerun-if-changed=vendor/miniaudio.h");
 }
