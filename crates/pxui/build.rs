@@ -1,8 +1,10 @@
 // Bakers (bootstrap the gitignored src/*.rs when missing) + the macOS pixel
 // presenter. audio builds in the `fluyer-audio` crate.
 
-#[path = "gen/buttons.rs"]
-mod gen_buttons;
+#[path = "gen/boxes.rs"]
+mod gen_boxes;
+#[path = "gen/icons.rs"]
+mod gen_icons;
 #[path = "gen/font_atlas.rs"]
 mod gen_font_atlas;
 
@@ -13,13 +15,17 @@ use std::process::Command;
 const ATLAS_SIZE: f32 = 48.0;
 
 fn bake_if_missing() {
-    if !Path::new("src/buttons.rs").exists() {
-        gen_buttons::run();
+    if !Path::new("src/boxes.rs").exists() {
+        gen_boxes::run();
+    }
+    if !Path::new("src/icons.rs").exists() {
+        gen_icons::run();
     }
     if !Path::new("src/font_atlas.rs").exists() {
         gen_font_atlas::run(ATLAS_SIZE);
     }
-    println!("cargo:rerun-if-changed=../../assets/buttons");
+    println!("cargo:rerun-if-changed=../../assets/box");
+    println!("cargo:rerun-if-changed=../../assets/icons");
     println!("cargo:rerun-if-changed=../../assets/fonts");
 }
 

@@ -2,6 +2,7 @@
 
 pub mod art;
 pub mod button;
-pub mod icons;
+pub mod image;
 pub mod list;
 pub mod seek;
+pub mod text;

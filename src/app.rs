@@ -1,16 +1,14 @@
-// app: glue. Input → ui::hit → core::Action; core::Changed → present. Holds only
-// transient UI state (which control is held) plus the model and the layout.
+// app: glue. Input → ui::hit → core::Action; core::Changed → present. Holds the
+// retained View tree plus the model and the layout. Transient UI state (which
+// button is held) lives on the buttons in the tree, not here.
 
 use crate::core::library;
 use crate::core::model::{Action, Changed, Model};
 use crate::input::{Event, Key};
-use fluyer_pxui::gfx::{Canvas, Rect};
 use crate::ui::layout::Layout;
-use fluyer_pxui::theme::{
-    LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, SPRITE_SCALE, TEXT_SCALE,
-};
-use crate::ui::view::{self, Hit, Press};
-use fluyer_pxui::widgets::list::ListView;
+use crate::ui::view::{self, Ui};
+use fluyer_pxui::gfx::Canvas;
+use fluyer_pxui::view::{Ctx, Hit};
 
 pub enum Outcome {
     Idle,
@@ -32,8 +30,7 @@ fn music_dir() -> String {
 pub struct App {
     model: Model,
     layout: Layout,
-    list: ListView,
-    press: Press,
+    ui: Ui,
     wheel_accum: f64, // fractional rows not yet scrolled
 }
 
@@ -42,13 +39,12 @@ impl App {
         let music = music_dir();
         let tracks = library::scan(&music);
         println!("{} audio files in {music}", tracks.len());
-        let mut app = Self {
-            model: Model::new(tracks),
-            layout: Layout::new(w, h, 0),
-            list: list_view(w, h, 0),
-            press: Press::None,
-            wheel_accum: 0.0,
-        };
+        let model = Model::new(tracks);
+        let layout = Layout::new(w, h, 0);
+        let labels: Vec<&str> =
+            model.tracks.iter().map(|p| library::label(p)).collect();
+        let ui = view::build(&labels);
+        let mut app = Self { model, layout, ui, wheel_accum: 0.0 };
         if !app.model.player.init() {
             println!("audio: engine init failed");
         }
@@ -68,8 +64,31 @@ impl App {
 
     fn layout(&mut self, w: i32, h: i32, inset: i32) {
         self.layout = Layout::new(w, h, inset);
-        self.list = list_view(w, h, inset);
-        self.model.set_visible(self.list.visible());
+        self.model
+            .set_visible(self.ui.list.visible(self.layout.list_view_h));
+    }
+
+    /// Map a hit-token id to a core action, flipping the pressed button.
+    fn dispatch(&mut self, id: u64, x: i32) -> Action {
+        match id {
+            view::ID_PREV => {
+                self.ui.prev.down = true;
+                Action::Step(-1)
+            }
+            view::ID_PLAY => {
+                self.ui.play.down = true;
+                Action::Toggle
+            }
+            view::ID_NEXT => {
+                self.ui.next.down = true;
+                Action::Step(1)
+            }
+            view::ID_SEEK => Action::Seek(self.layout.seek.frac_at(x)),
+            n if n >= view::ROW_BASE && n < view::ROW_BASE + self.model.len() as u64 => {
+                Action::Select((n - view::ROW_BASE) as usize)
+            }
+            _ => Action::Toggle, // unreachable: hit ids are enumerated above
+        }
     }
 
     pub fn handle(&mut self, ev: Event) -> Outcome {
@@ -88,7 +107,7 @@ impl App {
                 // so one notch is a fraction of a row instead of a whole one.
                 const WHEEL_LINES_PER_ROW: f64 = 3.0;
                 let step = if pixels {
-                    rows / self.list.stride().max(1) as f64
+                    rows / self.ui.list.stride().max(1) as f64
                 } else {
                     rows / WHEEL_LINES_PER_ROW
                 };
@@ -101,29 +120,17 @@ impl App {
                 Action::Scroll(whole as i32)
             }
             Event::Tick => Action::Tick,
-            Event::MouseDown { x, y } => match view::hit(&self.layout, &self.list, &self.model, x, y) {
-                Some(Hit::Transport(0)) => {
-                    self.press = Press::Prev;
-                    Action::Step(-1)
-                }
-                Some(Hit::Transport(1)) => {
-                    self.press = Press::Play;
-                    Action::Toggle
-                }
-                Some(Hit::Transport(2)) => {
-                    self.press = Press::Next;
-                    Action::Step(1)
-                }
-                Some(Hit::Seek(f)) => Action::Seek(f),
-                Some(Hit::Row(i)) => Action::Select(i),
-                _ => return Outcome::Idle,
+            Event::MouseDown { x, y } => match view::hit(&self.ui, &self.layout, x, y) {
+                Some(Hit(id)) => self.dispatch(id, x),
+                None => return Outcome::Idle,
             },
             Event::MouseUp => {
-                if self.press == Press::None {
-                    return Outcome::Idle;
-                }
-                self.press = Press::None;
-                return Outcome::Redraw;
+                let any_down =
+                    self.ui.prev.down || self.ui.play.down || self.ui.next.down;
+                self.ui.prev.down = false;
+                self.ui.play.down = false;
+                self.ui.next.down = false;
+                return if any_down { Outcome::Redraw } else { Outcome::Idle };
             }
         };
         match self.model.update(action) {
@@ -134,24 +141,12 @@ impl App {
     }
 
     pub fn draw(&mut self, c: &mut Canvas) {
-        let progress = self.model.player.progress();
-        view::render(&self.model, &self.list, &self.layout, self.press, progress, c);
+        let ctx = Ctx::default();
+        view::render(&mut self.ui, &self.model, &self.layout, c, &ctx);
     }
 
     #[allow(dead_code)] // available for partial-present backends
     pub fn draw_progress(&mut self, c: &mut Canvas) {
-        view::render_progress(&self.layout, self.model.player.progress(), c);
-    }
-}
-
-fn list_view(w: i32, h: i32, inset: i32) -> ListView {
-    let l = Layout::new(w, h, inset);
-    ListView {
-        area: Rect::new(0, l.list_y, w, l.list_view_h),
-        pad_x: LIST_PADDING_X,
-        pad_y: LIST_PADDING_Y,
-        gap: LIST_ROW_GAP,
-        text_scale: TEXT_SCALE,
-        sprite_scale: SPRITE_SCALE,
+        view::render_progress(&mut self.ui, &self.model, &self.layout, c);
     }
 }

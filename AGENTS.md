@@ -25,4 +25,4 @@ if a signature, constant, file path or trap changed, fix the doc line in the sam
 New subsystem -> new `docs/<NAME>.md` plus a row in the table above.
 
 Generated, gitignored, never edit or commit:
-`crates/pxui/src/font_atlas.rs`, `crates/pxui/src/buttons.rs`.
+`crates/pxui/src/font_atlas.rs`, `crates/pxui/src/boxes.rs`, `crates/pxui/src/icons.rs`.

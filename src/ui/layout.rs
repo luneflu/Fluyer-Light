@@ -28,6 +28,9 @@ impl Layout {
                 (w - 2 * BAR_PADDING).max(0),
                 SEEK_HEIGHT,
             ),
+            pos: 0.0,
+            len: 0.0,
+            id: 0,
         };
         let row_y = seek.rect.y + SEEK_HEIGHT + BAR_GAP;
         let icon = TRANSPORT_SIZE;

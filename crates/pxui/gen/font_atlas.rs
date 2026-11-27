@@ -14,9 +14,7 @@ use ttf_parser::{Face, GlyphId, OutlineBuilder};
 const TTF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/Cairopixel.ttf");
 const OUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/font_atlas.rs");
 // Wood palette lifted from assets/buttons/controls.png.
-const WOOD_WALL: u32 = 0xFF50_2205; // top/left edge inside the mask
-const WOOD_FLOOR: u32 = 0xFF6B_3411; // recessed groove floor inside the mask
-const WOOD_LIP: u32 = 0xFFC1_7748; // 1 px catchlight on the sunlit bottom/right lip
+const INK: u32 = 0xFF50_2205; // plain glyph ink, no bevel
 
 const FIRST: u8 = 32;
 const LAST: u8 = 127;
@@ -202,63 +200,11 @@ pub fn run(size: f32) {
         }
         glyphs.push((adv, x0, y0, w, h, off));
 
-        // Debossed stamp, matching the transport icons: the glyph stays solid dark and
-        // only the empty pixel to its right and below catches the light. At em 32 a
-        // stroke is 2 px and counters are >= 2 px, so the 1 px lip never bridges them.
-        let (pad_l, pad_t) = (0, 0);
-        let (sw, sh) = (w + 1 + pad_l, h + 1 + pad_t);
-        sprites.push((sw, sh, shaded.len(), pad_l, pad_t));
-        let ink = |xx: i32, yy: i32| -> bool {
-            let (mx, my) = (xx - pad_l, yy - pad_t);
-            mx >= 0 && my >= 0 && mx < w && my < h && bitmap[off + (my * w + mx) as usize] != 0
-        };
-        // The lip may only sit on the glyph's outer silhouette: flood the empty cells
-        // reachable from the sprite border, so counters stay wood face and stay open.
-        let ext_w = (sw + 2) as usize;
-        let mut outside = vec![false; ext_w * (sh + 2) as usize];
-        let mut stack: Vec<(i32, i32)> = Vec::new();
-        for x in -1..=sw {
-            stack.push((x, -1));
-            stack.push((x, sh));
-        }
-        for y in -1..=sh {
-            stack.push((-1, y));
-            stack.push((sw, y));
-        }
-        while let Some((x, y)) = stack.pop() {
-            if x < -1 || y < -1 || x > sw || y > sh {
-                continue;
-            }
-            let (bx, by) = (x + 1, y + 1);
-            let i = by as usize * ext_w + bx as usize;
-            if outside[i] {
-                continue;
-            }
-            if ink(x, y) {
-                continue;
-            }
-            outside[i] = true;
-            stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]);
-        }
-        let is_outside = |x: i32, y: i32| outside[(y + 1) as usize * ext_w + (x + 1) as usize];
-        for row in 0..sh {
-            for col in 0..sw {
-                // Shadow wall on the top/left edge of the mask, groove floor behind it,
-                // and a 1 px catchlight on the empty pixel under the glyph. Counters stay
-                // open: the lip only sits on the outer silhouette.
-                let px = if !ink(col, row) {
-                    if is_outside(col, row) && ink(col, row - 1) {
-                        WOOD_LIP
-                    } else {
-                        0
-                    }
-                } else if !ink(col - 1, row) || !ink(col, row - 1) {
-                    WOOD_WALL
-                } else {
-                    WOOD_FLOOR
-                };
-                shaded.push(px);
-            }
+        // No stroke: one flat ink tone, mask-shaped. Nothing outside the silhouette.
+        let (sw, sh) = (w, h);
+        sprites.push((sw, sh, shaded.len(), 0, 0));
+        for i in 0..(sw * sh) as usize {
+            shaded.push(if bitmap[off + i] != 0 { INK } else { 0 });
         }
     }
 

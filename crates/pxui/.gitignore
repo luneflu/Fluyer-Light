@@ -1,2 +1,4 @@
+src/boxes.rs
 src/buttons.rs
 src/font_atlas.rs
+src/icons.rs

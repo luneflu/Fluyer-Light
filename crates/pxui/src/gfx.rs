@@ -14,6 +14,43 @@ pub const fn grey(v: u8) -> Color {
     rgb(v, v, v)
 }
 
+/// Linear mix of two colours; `t` is 0..=65535.
+const fn mix(a: Color, b: Color, t: u32) -> Color {
+    let t = t as i64;
+    let mut out = 0u32;
+    let mut sh = 0u32;
+    while sh < 32 {
+        let x = ((a >> sh) & 0xFF) as i64;
+        let y = ((b >> sh) & 0xFF) as i64;
+        out |= (((x + (y - x) * t / 65535) as u32) & 0xFF) << sh;
+        sh += 8;
+    }
+    out
+}
+
+/// Build a 256-entry grey -> colour lookup from ascending stops.
+/// Grayscale art is recoloured through this: one bake, any palette.
+pub const fn ramp(stops: [u8; 5], colors: [Color; 5]) -> [Color; 256] {
+    let mut table = [0u32; 256];
+    let mut v = 0usize;
+    while v < 256 {
+        let mut i = 0usize;
+        while i + 1 < 4 && v as u8 > stops[i + 1] {
+            i += 1;
+        }
+        let (lo, hi) = (stops[i] as u32, stops[i + 1] as u32);
+        let frac = if hi > lo { (v as u32 - lo) * 65535 / (hi - lo) } else { 65535 };
+        table[v] = mix(colors[i], colors[i + 1], frac);
+        v += 1;
+    }
+    table
+}
+
+/// Grey level of a pixel, 0..=255 (assumes r == g == b, as baked art is).
+pub fn grey_level(px: Color) -> usize {
+    ((((px >> 16) & 0xFF) + ((px >> 8) & 0xFF) + (px & 0xFF)) / 3) as usize
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct Rect {
     pub x: i32,
@@ -181,6 +218,27 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Mask blit in one flat colour: non-transparent source px -> `fg`.
+    pub fn blit_masked_tint(
+        &mut self,
+        src: &[u32],
+        sw: i32,
+        sh: i32,
+        at: (i32, i32),
+        scale: i32,
+        fg: Color,
+    ) {
+        let scale = scale.max(1);
+        for sy in 0..sh {
+            for sx in 0..sw {
+                if src[(sy * sw + sx) as usize] == 0 {
+                    continue;
+                }
+                self.fill(Rect::new(at.0 + sx * scale, at.1 + sy * scale, scale, scale), fg);
+            }
+        }
+    }
+
     /// 3×3 slice of one sprite: `cap` source px per corner/edge stay fixed, the
     /// middle band repeats, so the plank grows in both axes without stretching bevels.
     #[allow(clippy::too_many_arguments)]
@@ -194,6 +252,40 @@ impl<'a> Canvas<'a> {
         w: i32,
         h: i32,
         scale: i32,
+    ) {
+        self.blit_9_map(src, sw, sh, cap, at, w, h, scale, |p| p);
+    }
+
+    /// 9-slice of a grayscale sprite, recoloured through `table` (see `ramp`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_9_ramped(
+        &mut self,
+        src: &[u32],
+        sw: i32,
+        sh: i32,
+        cap: i32,
+        at: (i32, i32),
+        w: i32,
+        h: i32,
+        scale: i32,
+        table: &[Color; 256],
+    ) {
+        self.blit_9_map(src, sw, sh, cap, at, w, h, scale, |p| table[grey_level(p)]);
+    }
+
+    /// 9-slice with a per-pixel colour map: plain `blit_9` is `|p| p`.
+    #[allow(clippy::too_many_arguments)]
+    fn blit_9_map<F: Fn(Color) -> Color>(
+        &mut self,
+        src: &[u32],
+        sw: i32,
+        sh: i32,
+        cap: i32,
+        at: (i32, i32),
+        w: i32,
+        h: i32,
+        scale: i32,
+        map: F,
     ) {
         let s = scale.max(1);
         let cx = (cap * s).min(w / 2);
@@ -224,7 +316,7 @@ impl<'a> Canvas<'a> {
                 if dx < 0 || dx >= self.w || dy < 0 || dy >= self.h {
                     continue;
                 }
-                self.row(dy)[dx as usize] = px;
+                self.row(dy)[dx as usize] = map(px);
             }
         }
     }

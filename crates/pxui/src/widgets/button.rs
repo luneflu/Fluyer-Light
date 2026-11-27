@@ -1,72 +1,61 @@
-// button: a rect sized from its label (or fixed for icon buttons) with a centred label.
+// button: a clickable View. A button is a View that answers hits with its own
+// id and owns its transient pressed state: raised plate normally, flat plate
+// while held. The face is an optional Image centred inside the plate.
 
-use crate::font;
-use crate::gfx::{Canvas, Color, Rect};
+use crate::gfx::{Canvas, Rect};
+use crate::theme::{SPRITE_SCALE, TRANSPORT_SIZE};
+use crate::view::{Ctx, Hit, View};
+use crate::widgets::art;
+use crate::widgets::image::Image;
 
-#[derive(Clone, Copy)]
 pub struct Button {
-    pub x: i32, // top-left, design px
-    pub y: i32,
-    pub label: &'static str,
-    pub text_scale: i32, // font atlas px -> device px
-    pub pad_x: i32,
-    pub pad_y: i32,
-    pub bg: Color,
-    pub border: Color,
-    pub border_w: i32,
-    pub fg: Color,
-    pub fixed_w: i32, // > 0: ignore text-derived size (square icon buttons)
-    pub fixed_h: i32,
+    pub id: u64,
+    pub icon: Option<Image>,
+    /// Draw the plate behind the icon.
+    pub chrome: bool,
+    /// Inset of the icon inside the plate, so the bevel stays visible.
+    pub pad: i32,
+    pub down: bool,
 }
 
 impl Button {
-    /// Text width + horizontal padding. Never stored: resize/relabel free.
-    pub fn w(&self) -> i32 {
-        if self.fixed_w > 0 {
-            return self.fixed_w;
+    pub fn new(id: u64, icon: Option<Image>) -> Self {
+        Self { id, icon, chrome: true, pad: 2 * SPRITE_SCALE, down: false }
+    }
+
+    fn inner(&self, area: Rect) -> Rect {
+        let p = self.pad.min(area.w / 2).min(area.h / 2).max(0);
+        Rect::new(area.x + p, area.y + p, (area.w - 2 * p).max(0), (area.h - 2 * p).max(0))
+    }
+}
+
+impl View for Button {
+    fn render(&mut self, cv: &mut Canvas, ctx: &Ctx, area: Rect) {
+        if self.chrome {
+            // held = sunk: the raised plate is what a button looks like at rest
+            if self.down {
+                art::draw_flat(cv, area);
+            } else {
+                art::draw_raised(cv, area);
+            }
         }
-        font::text_width(self.label, self.text_scale) + 2 * self.pad_x
-    }
-
-    /// Line height + vertical padding.
-    pub fn h(&self) -> i32 {
-        if self.fixed_h > 0 {
-            return self.fixed_h;
+        let inner = self.inner(area);
+        if let Some(icon) = &mut self.icon {
+            icon.render(cv, ctx, inner);
         }
-        font::LINE_HEIGHT * self.text_scale + 2 * self.pad_y
     }
 
-    pub fn rect(&self) -> Rect {
-        Rect::new(self.x, self.y, self.w(), self.h())
+    fn hit(&self, at: (i32, i32), area: Rect) -> Option<Hit> {
+        (area.w > 0
+            && area.h > 0
+            && at.0 >= area.x
+            && at.1 >= area.y
+            && at.0 < area.x + area.w
+            && at.1 < area.y + area.h)
+            .then_some(Hit(self.id))
     }
 
-    pub fn contains(&self, px: i32, py: i32) -> bool {
-        px >= self.x && py >= self.y && px < self.x + self.w() && py < self.y + self.h()
-    }
-
-    /// Keep the whole button on canvas after a shrink.
-    pub fn clamp(&mut self, cw: i32, ch: i32) {
-        let (w, h) = (self.w(), self.h());
-        self.x = self.x.clamp(0, (cw - w).max(0));
-        self.y = self.y.clamp(0, (ch - h).max(0));
-    }
-
-    pub fn draw(&self, c: &mut Canvas) {
-        let r = self.rect();
-        c.fill(r, self.bg); // 0 = no chrome: sprite only
-
-        let bw = self.border_w.max(0).min(r.w / 2).min(r.h / 2);
-        if bw > 0 {
-            c.fill(Rect::new(r.x, r.y, r.w, bw), self.border);
-            c.fill(Rect::new(r.x, r.y + r.h - bw, r.w, bw), self.border);
-            c.fill(Rect::new(r.x, r.y, bw, r.h), self.border);
-            c.fill(Rect::new(r.x + r.w - bw, r.y, bw, r.h), self.border);
-        }
-
-        // Centre by ink, not by line metrics (side bearings lie).
-        let ink = font::ink_bounds(self.label, self.text_scale);
-        let tx = r.x + (r.w - ink.w) / 2 - ink.x;
-        let ty = r.y + (r.h - ink.h) / 2 - ink.y;
-        font::draw(c, self.label, tx, ty, self.text_scale, self.fg);
+    fn measure(&self, _max_w: i32) -> (i32, i32) {
+        (TRANSPORT_SIZE, TRANSPORT_SIZE)
     }
 }

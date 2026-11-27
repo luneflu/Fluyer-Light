@@ -1,90 +1,115 @@
-// list: a stateless projection. Config + item labels + cursor in, pixels out.
-// Scroll is derived from the cursor, so the UI owns no list state.
+// list: a retained vertical list. The children are the row views (one per
+// track); the list positions, clips and scrolls them and answers hits with a
+// row id, so row hit-testing needs no marker widgets. Row plates + hit zones
+// live here: flat = playing row, raised = active row.
 
-use crate::font;
 use crate::gfx::{Canvas, Rect};
-use crate::theme::SELECTION_ACCENT;
+use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 
-/// Row geometry + look. No state: same struct for every frame.
-#[derive(Clone, Copy)]
 pub struct ListView {
-    pub area: Rect, // rows live here; y is the first row's top
+    pub children: Vec<Box<dyn View>>,
+    /// A click on visible row `i` returns `Hit(id_base + i)`.
+    pub id_base: u64,
     pub pad_x: i32,
     pub pad_y: i32,
     pub gap: i32,
-    pub text_scale: i32,   // font atlas px -> device px
-    pub sprite_scale: i32, // plank sprite art px -> device px
+    pub scroll: usize,
+    pub selected: Option<usize>,
+    /// Row of the track the player is on: reads raised, like the active row.
+    pub playing: Option<usize>,
 }
 
 impl ListView {
+    pub fn new(id_base: u64, pad_x: i32, pad_y: i32, gap: i32) -> Self {
+        Self {
+            children: Vec::new(),
+            id_base,
+            pad_x,
+            pad_y,
+            gap,
+            scroll: 0,
+            selected: None,
+            playing: None,
+        }
+    }
+
+    pub fn set_children(&mut self, children: Vec<Box<dyn View>>) {
+        self.children = children;
+    }
+
+    /// Row height, from the first row's measured height + vertical padding.
     pub fn row_h(&self) -> i32 {
-        font::LINE_HEIGHT * self.text_scale + 2 * self.pad_y
+        let (_, h) = self
+            .children
+            .first()
+            .map(|c| c.measure(i32::MAX))
+            .unwrap_or((0, 0));
+        h + 2 * self.pad_y
     }
 
     pub fn stride(&self) -> i32 {
         self.row_h() + self.gap
     }
 
-    pub fn visible(&self) -> usize {
-        (self.area.h.max(0) / self.stride()) as usize
+    /// Rows that fit a viewport of `h` design px.
+    pub fn visible(&self, h: i32) -> usize {
+        (h / self.stride().max(1)).max(0) as usize
     }
 
-    pub fn inner_x(&self) -> i32 {
-        self.area.x + self.pad_x
+    fn inner_x(&self, area: Rect) -> i32 {
+        area.x + self.pad_x
     }
 
-    pub fn row_width(&self) -> i32 {
-        (self.area.w - 2 * self.pad_x).max(0)
+    fn row_width(&self, area: Rect) -> i32 {
+        (area.w - 2 * self.pad_x).max(0)
     }
 
-    pub fn row(&self, i: usize, scroll: usize) -> Rect {
+    fn row(&self, i: usize, scroll: usize, area: Rect) -> Rect {
         Rect::new(
-            self.inner_x(),
-            self.area.y + (i - scroll) as i32 * self.stride(),
-            self.row_width(),
+            self.inner_x(area),
+            area.y + (i - scroll) as i32 * self.stride(),
+            self.row_width(area),
             self.row_h(),
         )
     }
+}
 
-    /// Index under a design-space point, honouring the current scroll.
-    pub fn hit(&self, x: i32, y: i32, len: usize, scroll: usize) -> Option<usize> {
-        if x < self.inner_x() || x >= self.inner_x() + self.row_width() {
+impl View for ListView {
+    fn render(&mut self, cv: &mut Canvas, ctx: &Ctx, area: Rect) {
+        for i in self.scroll..self.children.len() {
+            let r = self.row(i, self.scroll, area);
+            if r.y >= area.y + area.h {
+                break;
+            }
+            // Every row sits on a flat plate; active and playing read raised.
+            art::draw_flat(cv, r);
+            if self.selected == Some(i) || self.playing == Some(i) {
+                art::draw_raised(cv, r);
+            }
+            if let Some(child) = self.children.get_mut(i) {
+                child.render(cv, ctx, r);
+            }
+        }
+    }
+
+    fn hit(&self, at: (i32, i32), area: Rect) -> Option<Hit> {
+        if at.0 < self.inner_x(area) || at.0 >= self.inner_x(area) + self.row_width(area) {
             return None;
         }
-        let dy = y - self.area.y;
+        let dy = at.1 - area.y;
         if dy < 0 {
             return None;
         }
-        let i = scroll + (dy / self.stride()) as usize;
-        if i >= len || dy % self.stride() >= self.row_h() {
+        let stride = self.stride();
+        let i = self.scroll + (dy / stride) as usize;
+        if i >= self.children.len() || dy % stride >= self.row_h() {
             return None;
         }
-        Some(i)
+        Some(Hit(self.id_base + i as u64))
     }
 
-    pub fn draw(&self, c: &mut Canvas, items: &[&str], selected: Option<usize>, scroll: usize) {
-        for (i, label) in items.iter().enumerate().skip(scroll) {
-            let r = self.row(i, scroll);
-            if r.y >= self.area.y + self.area.h {
-                break;
-            }
-            art::draw_row_art(c, r);
-            if selected == Some(i) {
-                // no selected art yet: a hot left accent reads as focus
-                c.fill(
-                    Rect::new(r.x + 2 * self.sprite_scale, r.y, self.sprite_scale, r.h),
-                    SELECTION_ACCENT,
-                );
-            }
-            let ink = font::ink_bounds(label, self.text_scale);
-            font::draw_wood(
-                c,
-                label,
-                r.x + (r.w - ink.w) / 2 - ink.x, // centred in the item, by ink
-                r.y + (r.h - ink.h) / 2 - ink.y,
-                self.text_scale,
-            );
-        }
+    fn measure(&self, _max_w: i32) -> (i32, i32) {
+        (0, self.children.len() as i32 * self.stride())
     }
 }
