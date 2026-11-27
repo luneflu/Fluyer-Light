@@ -1,3 +1,6 @@
+// No console window in release (debug keeps stdout for tracing).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 // main: winit wiring only. Framework + presenters are the `fluyer-pxui` crate, the
 // app's composition lives in `ui`, its logic in `core` + `app`.
 
