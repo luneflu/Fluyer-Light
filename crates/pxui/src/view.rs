@@ -30,6 +30,10 @@ pub trait View {
         (0, 0)
     }
 
+    /// Recolour the node's ink, if it has any. Containers use this to tint a
+    /// row by its state without knowing the concrete child type.
+    fn set_fg(&mut self, _fg: crate::gfx::Color) {}
+
     /// Animation hook. Return true when a redraw is needed.
     fn tick(&mut self, _dt: f32) -> bool {
         false

@@ -2,8 +2,9 @@
 // and the click `id`, the node draws; geometry lives here so `frac_at` routes.
 
 use crate::gfx::{Canvas, Rect};
-use crate::theme::{FOREGROUND, SEEK_TRACK_BACKGROUND};
+use crate::theme::{ACCENT, PLAYING_RAMP};
 use crate::view::{Ctx, Hit, View};
+use crate::widgets::art;
 
 #[derive(Clone, Copy)]
 pub struct SeekBar {
@@ -12,6 +13,9 @@ pub struct SeekBar {
     pub len: f64,
     pub id: u64,
 }
+
+/// Progress fill sits inside the plate's bevel, so it does not cover it.
+const BOX_INSET: i32 = 2;
 
 impl SeekBar {
     pub fn progress_px(&self) -> i32 {
@@ -35,12 +39,13 @@ impl View for SeekBar {
         if self.rect.w <= 0 {
             return;
         }
-        cv.fill(self.rect, SEEK_TRACK_BACKGROUND);
+        art::draw_flat(cv, self.rect, &PLAYING_RAMP);
         let wpx = self.progress_px();
         if wpx > 0 {
+            let r = self.rect;
             cv.fill(
-                Rect::new(self.rect.x, self.rect.y, wpx, self.rect.h),
-                FOREGROUND,
+                Rect::new(r.x + BOX_INSET, r.y + BOX_INSET, wpx - 2 * BOX_INSET, r.h - 2 * BOX_INSET),
+                ACCENT,
             );
         }
         cv.mark(self.rect);

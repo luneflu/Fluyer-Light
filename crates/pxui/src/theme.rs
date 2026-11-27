@@ -4,32 +4,61 @@
 // their unit word (SEEK_HEIGHT, BAR_PADDING), `*_SCALE` multiplies something baked.
 
 use crate::boxes;
-use crate::gfx::{grey, ramp, Color};
+use crate::gfx::{ramp, rgb, Color};
 
 /// Canvas clear colour, painted behind every widget.
-pub const CANVAS_BACKGROUND: Color = grey(0x18);
-/// Track name text and the seek progress fill.
-pub const FOREGROUND: Color = grey(0xF0);
-/// Control bar strip.
-pub const BAR_BACKGROUND: Color = grey(0x1C);
-/// Seek trough behind the progress fill.
-pub const SEEK_TRACK_BACKGROUND: Color = grey(0x30);
+pub const CANVAS_BACKGROUND: Color = rgb(0xF5, 0xD6, 0xB3);
+/// Icons and the active row's text.
+pub const FOREGROUND: Color = rgb(0xF5, 0xD6, 0xB3);
+/// Control bar strip: same as the canvas, the bar reads as plates on it.
+pub const BAR_BACKGROUND: Color = CANVAS_BACKGROUND;
+/// Seek progress fill and the now-playing text.
+pub const ACCENT: Color = rgb(0xE8, 0x9F, 0x27);
+/// Inactive list row text.
+pub const LIST_TEXT: Color = rgb(0xB4, 0x80, 0x48);
 
-// Palette for the baked box art (`assets/box/*.png` are grayscale ramps).
-// One 5-stop ramp recolours both boxes: the sprite's own grey level picks the
-// slot, so flat/raised keep their shading but inherit this palette.
-/// Grey levels present in the baked boxes (raised uses all five).
-pub const BOX_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
-/// Colour per stop: shadow, dark, base, light, highlight. Edit these to reskin.
-pub const BOX_COLORS: [Color; 5] = [
-    0xFF1E_1207,
-    0xFF3B_2410,
-    0xFF6C_3F1C,
-    0xFFA0_652F,
-    0xFFE4_9C6F,
-];
-/// 256-entry grey -> colour lookup, built at compile time from the stops above.
-pub const BOX_RAMP: [Color; 256] = ramp(BOX_STOPS, BOX_COLORS);
+// Palettes for the baked box art (`assets/box/*.png` are greyscale ramps).
+// A sprite's own grey level picks the slot, so flat/raised keep their shading
+// and inherit the colour scheme. Colours run dark -> light, one per stop.
+// flat.png has no black, so the 0 stop is unused there (repeat the darkest).
+const FLAT_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
+const RAISED_STOPS: [u8; 5] = [0, 40, 110, 180, 255];
+
+/// Inactive list row plate: 271105 -> F7D0A7 family.
+pub const LIST_RAMP: [Color; 256] = ramp(
+    FLAT_STOPS,
+    [
+        rgb(0xB4, 0x80, 0x48),
+        rgb(0xB4, 0x80, 0x48),
+        rgb(0xDB, 0xB0, 0x83),
+        rgb(0xE8, 0xC1, 0x96),
+        rgb(0xF7, 0xD0, 0xA7),
+    ],
+);
+
+/// Active list row + controls: 6C320F -> C17748 family.
+pub const ACTIVE_RAMP: [Color; 256] = ramp(
+    RAISED_STOPS,
+    [
+        rgb(0x6C, 0x32, 0x0F),
+        rgb(0x6C, 0x32, 0x0F),
+        rgb(0x8F, 0x4B, 0x21),
+        rgb(0x9D, 0x56, 0x2A),
+        rgb(0xC1, 0x77, 0x48),
+    ],
+);
+
+/// Now-playing plate + seek trough: 271105 -> 5F3119 family.
+pub const PLAYING_RAMP: [Color; 256] = ramp(
+    FLAT_STOPS,
+    [
+        rgb(0x27, 0x11, 0x05),
+        rgb(0x27, 0x11, 0x05),
+        rgb(0x41, 0x20, 0x0E),
+        rgb(0x50, 0x28, 0x13),
+        rgb(0x5F, 0x31, 0x19),
+    ],
+);
 
 /// Font atlas px -> device px. Text em = `font_atlas::SIZE * TEXT_SCALE`.
 pub const TEXT_SCALE: i32 = 1;

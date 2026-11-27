@@ -45,4 +45,8 @@ impl View for Text {
     fn measure(&self, _max_w: i32) -> (i32, i32) {
         (font::text_width(&self.text, self.scale), font::LINE_HEIGHT * self.scale)
     }
+
+    fn set_fg(&mut self, fg: Color) {
+        self.fg = fg;
+    }
 }

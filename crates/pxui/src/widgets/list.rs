@@ -4,6 +4,7 @@
 // live here: flat = playing row, raised = active row.
 
 use crate::gfx::{Canvas, Rect};
+use crate::theme::{ACCENT, ACTIVE_RAMP, FOREGROUND, LIST_RAMP, LIST_TEXT};
 use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 
@@ -82,12 +83,20 @@ impl View for ListView {
             if r.y >= area.y + area.h {
                 break;
             }
-            // Every row sits on a flat plate; active and playing read raised.
-            art::draw_flat(cv, r);
-            if self.selected == Some(i) || self.playing == Some(i) {
-                art::draw_raised(cv, r);
-            }
+            // Every row sits on a flat plate; active reads raised, the playing
+            // row takes its own darker plate. Text follows the same states.
+            art::draw_flat(cv, r, &LIST_RAMP);
+            let fg = if self.selected == Some(i) {
+                art::draw_raised(cv, r, &ACTIVE_RAMP);
+                FOREGROUND
+            } else if self.playing == Some(i) {
+                art::draw_flat(cv, r, &crate::theme::PLAYING_RAMP);
+                ACCENT
+            } else {
+                LIST_TEXT
+            };
             if let Some(child) = self.children.get_mut(i) {
+                child.set_fg(fg);
                 child.render(cv, ctx, r);
             }
         }

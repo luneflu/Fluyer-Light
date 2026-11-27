@@ -3,7 +3,7 @@
 // while held. The face is an optional Image centred inside the plate.
 
 use crate::gfx::{Canvas, Rect};
-use crate::theme::{SPRITE_SCALE, TRANSPORT_SIZE};
+use crate::theme::{ACTIVE_RAMP, PLAYING_RAMP, SPRITE_SCALE, TRANSPORT_SIZE};
 use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 use crate::widgets::image::Image;
@@ -34,9 +34,9 @@ impl View for Button {
         if self.chrome {
             // held = sunk: the raised plate is what a button looks like at rest
             if self.down {
-                art::draw_flat(cv, area);
+                art::draw_flat(cv, area, &PLAYING_RAMP);
             } else {
-                art::draw_raised(cv, area);
+                art::draw_raised(cv, area, &ACTIVE_RAMP);
             }
         }
         let inner = self.inner(area);

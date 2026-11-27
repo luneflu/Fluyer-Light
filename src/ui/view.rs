@@ -7,8 +7,9 @@ use crate::core::model::Model;
 use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
-    BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND, FOREGROUND, ICON_SCALE,
-    LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, SEEK_HEIGHT, TEXT_SCALE, TRANSPORT_SIZE,
+    ACCENT, BAR_BACKGROUND, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND, FOREGROUND,
+    ICON_SCALE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP, PLAYING_RAMP, SEEK_HEIGHT,
+    TEXT_SCALE, TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -97,13 +98,18 @@ pub fn build(labels: &[&str]) -> Ui {
     let mut list = ListView::new(ROW_BASE, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP);
     let children: Vec<Box<dyn View>> = labels
         .iter()
-        .map(|l| Box::new(Text::new(*l)) as Box<dyn View>)
+        .map(|l| {
+            let mut t = Text::new(*l);
+            t.wood = false; // plates carry the colour; ink is a flat tint
+            Box::new(t) as Box<dyn View>
+        })
         .collect();
     list.set_children(children);
 
     let mut track = Text::new("");
     track.wood = false;
     track.scale = TEXT_SCALE;
+    track.fg = ACCENT;
 
     Ui {
         list,
@@ -158,7 +164,8 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
 
     // Track name on a flat plate, inset so the text clears the bevel caps.
     if let Some(path) = model.current_path() {
-        art::draw_flat(c, r.name);
+        art::draw_flat(c, r.name, &PLAYING_RAMP);
+        ui.track.fg = ACCENT;
         let inner = Rect::new(
             r.name.x + BAR_GAP,
             r.name.y,
