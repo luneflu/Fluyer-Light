@@ -178,8 +178,9 @@ impl<'a> Canvas<'a> {
         self.fill(Rect::new(0, 0, self.w, self.h), color);
     }
 
-    /// 4x4 Bayer-dithered vertical gradient between `top` and `bot`.
-    pub fn clear_dither(&mut self, top: Color, bot: Color) {
+    /// 4x4 Bayer-dithered vertical gradient between `top` and `bot`,
+    /// with `scale` design px per dither cell.
+    pub fn clear_dither(&mut self, top: Color, bot: Color, scale: i32) {
         if self.w <= 0 || self.h <= 0 {
             return;
         }
@@ -189,14 +190,17 @@ impl<'a> Canvas<'a> {
             [3, 11, 1, 9],
             [15, 7, 13, 5],
         ];
-        let h = self.h;
+        let s = scale.max(1);
+        let su = s as usize;
+        let rows = (self.h / s).max(1);
         let w = self.w as usize;
-        for y in 0..h {
-            let t = (y * 16) / h.max(1);
-            let b_row = &BAYER[(y as usize) & 3];
+        for y in 0..self.h {
+            let gy = y / s;
+            let t = (gy * 16) / rows;
+            let b_row = &BAYER[(gy as usize) & 3];
             let row = self.row(y);
             for (x, px) in row[..w].iter_mut().enumerate() {
-                *px = if t > b_row[x & 3] as i32 { bot } else { top };
+                *px = if t > b_row[(x / su) & 3] as i32 { bot } else { top };
             }
         }
     }

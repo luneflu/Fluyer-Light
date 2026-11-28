@@ -83,6 +83,8 @@ pub const SCALE: i32 = 4;
 pub const TEXT_SCALE: i32 = 1;
 /// Baked art px -> design px. Same story: the presenter zooms.
 pub const ART_SCALE: i32 = 1;
+/// Background Bayer dither cell size in design px (`1` = `SCALE` physical px).
+pub const DITHER_SCALE: i32 = 1;
 /// Hairline: focus rings, carets, separators.
 pub const BORDER_W: i32 = 1;
 

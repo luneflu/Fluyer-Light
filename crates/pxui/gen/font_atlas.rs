@@ -1,4 +1,4 @@
-// Bake assets/fonts/Cairopixel.ttf into src/font_atlas.rs as a 1bpp glyph atlas.
+// Bake assets/fonts/m5x7.ttf into src/font_atlas.rs as a 1bpp glyph atlas.
 // Rust-only: ttf-parser outlines + exact point-in-polygon test at pixel centres.
 // Pixel fonts survive this untouched; anything antialiased is refused.
 //
@@ -11,7 +11,7 @@ use std::fs;
 
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
-const TTF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/Cairopixel.ttf");
+const TTF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/fonts/m5x7.ttf");
 const OUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/font_atlas.rs");
 // Wood palette lifted from assets/buttons/controls.png.
 const INK: u32 = 0xFF50_2205; // plain glyph ink, no bevel
