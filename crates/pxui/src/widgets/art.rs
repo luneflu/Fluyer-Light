@@ -34,5 +34,6 @@ pub mod icons {
     pub const PREV: Sprite =
         Sprite { px: &baked::PREVIOUS, w: baked::PREVIOUS_W, h: baked::PREVIOUS_H };
     pub const PLAY: Sprite = Sprite { px: &baked::PLAY, w: baked::PLAY_W, h: baked::PLAY_H };
+    pub const PAUSE: Sprite = Sprite { px: &baked::PAUSE, w: baked::PAUSE_W, h: baked::PAUSE_H };
     pub const NEXT: Sprite = Sprite { px: &baked::NEXT, w: baked::NEXT_W, h: baked::NEXT_H };
 }

@@ -288,6 +288,9 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
     ui.track.render(c, ctx, inner);
 
     ui.prev.render(c, ctx, r.buttons[0]);
+    if let Some(img) = &mut ui.play.icon {
+        img.sprite = if model.player.playing { art::icons::PAUSE } else { art::icons::PLAY };
+    }
     ui.play.render(c, ctx, r.buttons[1]);
     ui.next.render(c, ctx, r.buttons[2]);
 
