@@ -22,12 +22,21 @@ pub fn cache_path() -> PathBuf {
 
 /// Cached synced LRC file fetched from lrclib for `track_path`.
 pub fn lyrics_cache_path(track_path: &str) -> PathBuf {
+    data_dir().join("lyrics").join(format!("{:016x}.lrc", path_hash(track_path)))
+}
+
+/// Cached cover art image fetched for `track_path`.
+pub fn cover_cache_path(track_path: &str) -> PathBuf {
+    data_dir().join("covers").join(format!("{:016x}.img", path_hash(track_path)))
+}
+
+fn path_hash(s: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in track_path.as_bytes() {
+    for b in s.as_bytes() {
         h ^= *b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
-    data_dir().join("lyrics").join(format!("{h:016x}.lrc"))
+    h
 }
 
 fn data_dir() -> PathBuf {

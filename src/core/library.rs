@@ -236,11 +236,12 @@ pub struct TrackDetails {
     pub title: Option<String>,
     pub album: Option<String>,
     pub needs_fetch: bool,
+    pub needs_cover_fetch: bool,
 }
 
 /// On-demand cover art + lyrics for the currently playing track (never called
 /// during library scan). Checks sidecar `.lrc`, cached lrclib `.lrc`, then
-/// embedded `Lyrics`. Sets `needs_fetch` when no timed lyrics exist locally.
+/// embedded `Lyrics`. Sets `needs_fetch` / `needs_cover_fetch` when missing locally.
 pub fn load_details(path: &str) -> TrackDetails {
     let mut cover = None;
     let mut embedded_lyrics: Option<String> = None;
@@ -265,6 +266,14 @@ pub fn load_details(path: &str) -> TrackDetails {
         }
     }
 
+    let cover_cache = config::cover_cache_path(path);
+    let cover_cached = cover_cache.exists();
+    if cover.is_none() && cover_cached {
+        if let Ok(bytes) = fs::read(&cover_cache) {
+            cover = decode_cover(&bytes);
+        }
+    }
+
     let raw_lyrics = fs::read_to_string(Path::new(path).with_extension("lrc"))
         .ok()
         .or_else(|| fs::read_to_string(config::lyrics_cache_path(path)).ok())
@@ -272,8 +281,56 @@ pub fn load_details(path: &str) -> TrackDetails {
     let lyrics = raw_lyrics.as_deref().map(parse_lyrics).unwrap_or_default();
     let has_timed = lyrics.iter().any(|l| l.time.is_some());
     let needs_fetch = !has_timed && artist.is_some() && title.is_some();
+    let needs_cover_fetch =
+        cover.is_none() && !cover_cached && artist.is_some() && (album.is_some() || title.is_some());
 
-    TrackDetails { cover, lyrics, artist, title, album, needs_fetch }
+    TrackDetails { cover, lyrics, artist, title, album, needs_fetch, needs_cover_fetch }
+}
+
+/// Fetch smallest cover art (`artworkUrl100`, 100x100 JPEG) via iTunes Search API
+/// and cache locally.
+pub fn fetch_cover(
+    path: &str,
+    artist: &str,
+    album: Option<&str>,
+    title: Option<&str>,
+) -> Option<CoverArt> {
+    let cache = config::cover_cache_path(path);
+    if let Some(parent) = cache.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let bytes = fetch_itunes_cover(artist, album, title);
+    let cover = bytes.as_deref().and_then(decode_cover);
+    // Write empty marker on miss so tracks absent from iTunes aren't re-queried.
+    let _ = fs::write(cache, bytes.as_deref().unwrap_or(&[]));
+    cover
+}
+
+fn fetch_itunes_cover(artist: &str, album: Option<&str>, title: Option<&str>) -> Option<Vec<u8>> {
+    let query = match album.or(title) {
+        Some(q) => format!("{artist} {q}"),
+        None => artist.to_string(),
+    };
+    let params = [
+        ("term", query),
+        ("entity", "album".to_string()),
+        ("limit", "1".to_string()),
+    ];
+    let body = http_get("https://itunes.apple.com/search", &params)?;
+    let url = json_string_field(&body, "artworkUrl100")?;
+
+    let cfg = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(6)))
+        .build();
+    let agent: ureq::Agent = cfg.into();
+    agent
+        .get(&url)
+        .header("User-Agent", "fluyer-light/0.1")
+        .call()
+        .ok()?
+        .body_mut()
+        .read_to_vec()
+        .ok()
 }
 
 /// Fetch synced LRC lyrics from `lrclib.net` via `ureq`, caching the raw `.lrc`

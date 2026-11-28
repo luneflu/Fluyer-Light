@@ -66,7 +66,7 @@ impl App {
     }
 
     pub fn is_scanning(&self) -> bool {
-        self.scan_rx.is_some() || self.ui.is_fetching_lyrics()
+        self.scan_rx.is_some() || self.ui.is_fetching()
     }
 
     pub fn folder(&self) -> &str {
@@ -84,10 +84,10 @@ impl App {
         self.ui.folder.down = false;
     }
 
-    /// Poll background scan and lrclib fetch completion. Returns true when UI needs redraw.
+    /// Poll background scan and lrclib/cover fetch completion. Returns true when UI needs redraw.
     pub fn poll_scan(&mut self) -> bool {
-        let lyrics_done = self.ui.poll_lyrics();
-        let Some(rx) = &self.scan_rx else { return lyrics_done };
+        let details_done = self.ui.poll_details();
+        let Some(rx) = &self.scan_rx else { return details_done };
         match rx.try_recv() {
             Ok(lib) => {
                 println!("{} audio files in {}", lib.len(), lib.folder());
@@ -102,9 +102,9 @@ impl App {
                     self.model.loading = false;
                     return true;
                 }
-                lyrics_done
+                details_done
             }
-            Err(mpsc::TryRecvError::Empty) => lyrics_done,
+            Err(mpsc::TryRecvError::Empty) => details_done,
         }
     }
 

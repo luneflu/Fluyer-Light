@@ -4,7 +4,7 @@
 
 use std::sync::mpsc::{self, Receiver};
 
-use crate::core::library::{self, LyricLine, TrackDetails};
+use crate::core::library::{self, CoverArt, LyricLine, TrackDetails};
 use crate::core::model::Model;
 use fluyer_pxui::font;
 use fluyer_pxui::gfx::{Canvas, Rect};
@@ -113,35 +113,61 @@ pub struct Ui {
     pub lyrics_scroll: i32,
     details: Option<(String, TrackDetails)>,
     lyrics_rx: Option<(String, Receiver<Option<Vec<LyricLine>>>)>,
+    cover_rx: Option<(String, Receiver<Option<CoverArt>>)>,
 }
 
 impl Ui {
-    pub fn is_fetching_lyrics(&self) -> bool {
-        self.lyrics_rx.is_some()
+    pub fn is_fetching(&self) -> bool {
+        self.lyrics_rx.is_some() || self.cover_rx.is_some()
     }
 
-    pub fn poll_lyrics(&mut self) -> bool {
-        let Some((path, rx)) = &self.lyrics_rx else { return false };
-        match rx.try_recv() {
-            Ok(fetched) => {
-                let target = path.clone();
-                self.lyrics_rx = None;
-                if let Some(lines) = fetched {
-                    if let Some((cur, d)) = self.details.as_mut() {
-                        if *cur == target {
-                            d.lyrics = lines;
-                            d.needs_fetch = false;
+    pub fn poll_details(&mut self) -> bool {
+        let mut changed = false;
+        if let Some((path, rx)) = &self.lyrics_rx {
+            match rx.try_recv() {
+                Ok(fetched) => {
+                    let target = path.clone();
+                    self.lyrics_rx = None;
+                    if let Some(lines) = fetched {
+                        if let Some((cur, d)) = self.details.as_mut() {
+                            if *cur == target {
+                                d.lyrics = lines;
+                                d.needs_fetch = false;
+                            }
                         }
                     }
+                    changed = true;
                 }
-                true
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.lyrics_rx = None;
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
             }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                self.lyrics_rx = None;
-                true
-            }
-            Err(mpsc::TryRecvError::Empty) => false,
         }
+        if let Some((path, rx)) = &self.cover_rx {
+            match rx.try_recv() {
+                Ok(fetched) => {
+                    let target = path.clone();
+                    self.cover_rx = None;
+                    if let Some(cov) = fetched {
+                        if let Some((cur, d)) = self.details.as_mut() {
+                            if *cur == target {
+                                d.cover = Some(cov);
+                                d.needs_cover_fetch = false;
+                            }
+                        }
+                    }
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.cover_rx = None;
+                    changed = true;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        changed
     }
 
     fn button(&self, s: usize) -> &Button {
@@ -175,6 +201,7 @@ pub fn build() -> Ui {
         lyrics_scroll: 0,
         details: None,
         lyrics_rx: None,
+        cover_rx: None,
     }
 }
 
@@ -286,6 +313,7 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
         if ui.details.as_ref().map(|(k, _)| k.as_str()) != Some(p) {
             let d = library::load_details(p);
             ui.lyrics_rx = None;
+            ui.cover_rx = None;
             if d.needs_fetch {
                 if let (Some(artist), Some(title)) = (d.artist.clone(), d.title.clone()) {
                     let album = d.album.clone();
@@ -305,12 +333,31 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
                     });
                 }
             }
+            if d.needs_cover_fetch {
+                if let Some(artist) = d.artist.clone() {
+                    let album = d.album.clone();
+                    let title = d.title.clone();
+                    let path_owned = p.to_string();
+                    let (tx, rx) = mpsc::channel();
+                    ui.cover_rx = Some((path_owned.clone(), rx));
+                    std::thread::spawn(move || {
+                        let res = library::fetch_cover(
+                            &path_owned,
+                            &artist,
+                            album.as_deref(),
+                            title.as_deref(),
+                        );
+                        let _ = tx.send(res);
+                    });
+                }
+            }
             ui.details = Some((p.to_string(), d));
             ui.lyrics_scroll = 0;
         }
     } else {
         ui.details = None;
         ui.lyrics_rx = None;
+        ui.cover_rx = None;
     }
 
     let mut panes = [Rect::default(); 2];
@@ -334,7 +381,8 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
         );
         c.blit_scaled(px, inner.w, inner.h, inner);
     } else {
-        draw_center_status(c, sq, "No cover");
+        let msg = if ui.cover_rx.is_some() { "Loading..." } else { "No cover" };
+        draw_center_status(c, sq, msg);
     }
 
     // Right pane: synced (LRC) or plain lyrics, wrapped to pane width.
@@ -343,7 +391,7 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
         return;
     };
     if details.lyrics.is_empty() {
-        let msg = if ui.lyrics_rx.is_some() { "Loading lyrics..." } else { "No lyrics" };
+        let msg = if ui.lyrics_rx.is_some() { "Loading..." } else { "No lyrics" };
         draw_center_status(c, right, msg);
         return;
     }
