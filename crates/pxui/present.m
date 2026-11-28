@@ -17,14 +17,14 @@ static int g_back;            /* index of the buffer the app draws into */
 static int g_w, g_h;          /* visible design size (crop) */
 static int g_cap_w, g_cap_h;  /* surface size >= visible, allocated once */
 
-/* 'BGRA' fourcc: @('BGRA') boxes to char 65, so use the raw int. */
+/* 'BGRA' fourcc: @('BGRA') boxes to char 65, so use the raw int.
+   Omit BytesPerRow/AllocSize so macOS aligns stride to hardware (16/64B);
+   unaligned widths (w % 4 != 0) otherwise fail or blank in CA/Metal. */
 static IOSurfaceRef make_surface(int w, int h) {
   return IOSurfaceCreate((__bridge CFDictionaryRef)@{
     (id)kIOSurfaceWidth: @(w),
     (id)kIOSurfaceHeight: @(h),
     (id)kIOSurfaceBytesPerElement: @(4),
-    (id)kIOSurfaceBytesPerRow: @(w * 4),
-    (id)kIOSurfaceAllocSize: @(w * h * 4),
     (id)kIOSurfacePixelFormat: @(0x42475241)
   });
 }
