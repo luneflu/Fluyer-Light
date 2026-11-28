@@ -95,7 +95,8 @@ impl ListView {
             } else {
                 LIST_TEXT
             };
-            let shown = font::fit_text(label(i), r.w, TEXT_SCALE);
+            let text_w = (r.w - 2 * self.pad_x).max(0);
+            let shown = font::fit_text(label(i), text_w, TEXT_SCALE);
             let ink = font::ink_bounds(&shown, TEXT_SCALE);
             let cap = font::ink_bounds("H", TEXT_SCALE);
             let tx = r.x + (r.w - ink.w) / 2 - ink.x;
