@@ -68,6 +68,7 @@ layout::column(area, &tracks, gap, pad, &mut out)
 - Centered status text in `r.list`: `"Loading..."` while background scan runs; `"No tracks"` / `"No matching tracks"` when `view` is empty.
 - `build(&labels)` once; `visible_rows(&Ui, area)` derives the list capacity; `render(&mut Ui, &Model, area, &mut Canvas, &Ctx)` projects model state each frame (`playing`/`selected` rows raised; track name on a flat plate inset by `BAR_GAP`); `render_progress` repaints only the seek strip.
 - `app.rs` keeps just the window box (`w`, `h`, `inset`) and builds `area = Rect::new(0, inset, w, h - inset)` on demand.
+- Developer snapshots (unscaled 1:1 design px -> `~/Pictures/Pixel Studio/Fluyer Light/` or `~/Pictures`): `Cmd/Ctrl+S` exports `.png`, `Cmd/Ctrl+Shift+S` exports layered `.psp` (v2, each UI component on its own layer).
 
 ## Traps
 - `Rect::contains` is inclusive-exclusive; hit-testing and drawing must use the same rect source or clicks drift.

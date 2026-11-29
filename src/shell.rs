@@ -86,6 +86,7 @@ fn map_key(k: PhysicalKey) -> Key {
     match c {
         KeyCode::Escape => Key::Escape,
         KeyCode::KeyQ => Key::Q,
+        KeyCode::KeyS => Key::S,
         KeyCode::Enter => Key::Enter,
         KeyCode::Space => Key::Space,
         KeyCode::Backspace => Key::Backspace,

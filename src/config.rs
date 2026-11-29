@@ -20,6 +20,26 @@ pub fn cache_path() -> PathBuf {
     data_dir().join("tracks.rkyv")
 }
 
+/// Developer screenshot output directory (prefers Pixel Studio folder).
+pub fn snapshot_dir() -> PathBuf {
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .unwrap_or_default();
+    let pics = PathBuf::from(&home).join("Pictures");
+    let ps_fluyer = pics.join("Pixel Studio").join("Fluyer Light");
+    if ps_fluyer.is_dir() {
+        return ps_fluyer;
+    }
+    let ps = pics.join("Pixel Studio");
+    if ps.is_dir() {
+        return ps;
+    }
+    if pics.is_dir() {
+        return pics;
+    }
+    data_dir()
+}
+
 /// Cached synced LRC file fetched from lrclib for `track_path`.
 pub fn lyrics_cache_path(track_path: &str) -> PathBuf {
     data_dir().join("lyrics").join(format!("{:016x}.lrc", path_hash(track_path)))

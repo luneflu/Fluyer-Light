@@ -195,6 +195,7 @@ impl App {
                 return true;
             }
             Key::Q if mods.cmd => return false,
+            Key::S if mods.cmd || mods.ctrl => return false,
             _ => return true, // swallow Up/Down/Space while typing
         }
         self.apply_query();
@@ -240,6 +241,10 @@ impl App {
                         return Outcome::Redraw;
                     }
                     Key::Q if mods.cmd => Action::Quit,
+                    Key::S if mods.cmd || mods.ctrl => {
+                        self.save_snapshot(mods.shift);
+                        return Outcome::Idle;
+                    }
                     Key::Up if self.ui.lyrics_open => {
                         self.ui.lyrics_scroll = (self.ui.lyrics_scroll - 12).max(0);
                         return Outcome::Redraw;
@@ -339,5 +344,30 @@ impl App {
     /// Release OS resources (audio device/decoder) on the way out.
     pub fn quit(&mut self) {
         self.model.player.quit();
+    }
+
+    fn save_snapshot(&mut self, psp: bool) {
+        let dir = crate::config::snapshot_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let stem = format!("Snapshot-{ts}");
+        let area = self.area();
+        let (path, bytes) = if psp {
+            let Some(b) = view::export_psp(&mut self.ui, &self.model, self.w, self.h, area, &stem) else {
+                return;
+            };
+            (dir.join(format!("{stem}.psp")), b)
+        } else {
+            let Some(b) = view::export_png(&mut self.ui, &self.model, self.w, self.h, area) else {
+                return;
+            };
+            (dir.join(format!("{stem}.png")), b)
+        };
+        if std::fs::write(&path, bytes).is_ok() {
+            println!("snapshot: {}", path.display());
+        }
     }
 }

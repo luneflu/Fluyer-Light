@@ -301,6 +301,178 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
     c.mark_all();
 }
 
+/// Export a 1:1 unscaled PNG of the current design-px buffer.
+pub fn export_png(ui: &mut Ui, model: &Model, w: i32, h: i32, area: Rect) -> Option<Vec<u8>> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let mut buf = vec![0u32; (w * h) as usize];
+    let mut c = Canvas::new(&mut buf, w, h);
+    render(ui, model, area, &mut c, &Ctx::default());
+    encode_png(&buf, w as u32, h as u32)
+}
+
+/// Export a Pixel Studio `.psp` (v2) with every UI component on its own layer.
+pub fn export_psp(
+    ui: &mut Ui,
+    model: &Model,
+    w: i32,
+    h: i32,
+    area: Rect,
+    name: &str,
+) -> Option<Vec<u8>> {
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let r = areas(area);
+    let ctx = Ctx::default();
+    let mut layers: Vec<(&str, Vec<u32>)> = Vec::new();
+
+    macro_rules! push_layer {
+        ($label:expr, |$c:ident| $body:expr) => {{
+            let mut buf = vec![0u32; (w * h) as usize];
+            let mut $c = Canvas::new(&mut buf, w, h);
+            $body;
+            layers.push(($label, buf));
+        }};
+    }
+
+    push_layer!("Background", |c| {
+        c.clear_dither(CANVAS_BACKGROUND, CANVAS_BACKGROUND_BOTTOM, DITHER_SCALE);
+    });
+
+    if ui.lyrics_open {
+        let mut stage = [Rect::default(); 2];
+        layout::column(area, &LYRIC_SCREEN, 0, 0, &mut stage);
+        let mut panes = [Rect::default(); 2];
+        layout::row(stage[0], &LYRIC_SPLIT, LYRIC_GAP, LYRIC_PADDING, &mut panes);
+        push_layer!("Cover Art", |c| render_cover_pane(ui, model, panes[0], &mut c));
+        push_layer!("Lyrics", |c| render_lyrics_pane(ui, model, panes[1], &mut c));
+    } else {
+        push_layer!("Folder Button", |c| ui.folder.render(&mut c, &ctx, r.folder));
+        push_layer!("Search Input", |c| ui.input.render(&mut c, &ctx, r.input));
+        push_layer!("List", |c| {
+            if model.loading {
+                draw_center_status(&mut c, r.list, "Loading...");
+            } else if model.view.is_empty() {
+                let msg = if model.query().is_empty() { "No tracks" } else { "No matching tracks" };
+                draw_center_status(&mut c, r.list, msg);
+            } else {
+                ui.list.count = model.view.len();
+                ui.list.scroll = model.offset;
+                ui.list.selected = model.selected;
+                ui.list.playing = model.playing_view();
+                ui.list.render_with(&mut c, r.list, |i| {
+                    model.track_index(i).and_then(|t| model.library.label(t)).unwrap_or("")
+                });
+            }
+        });
+    }
+
+    push_layer!("Now Playing", |c| {
+        art::draw_flat(&mut c, r.name, &PLAYING_RAMP);
+        ui.track.fg = ACCENT;
+        let inner = Rect::new(
+            r.name.x + BAR_GAP,
+            r.name.y,
+            (r.name.w - 2 * BAR_GAP).max(0),
+            r.name.h,
+        );
+        let label = model.current_label().unwrap_or(NOW_PLAYING_IDLE);
+        ui.track.set(&font::fit_text(label, inner.w, TEXT_SCALE));
+        ui.track.render(&mut c, &ctx, inner);
+    });
+    push_layer!("Button Prev", |c| ui.prev.render(&mut c, &ctx, r.buttons[0]));
+    push_layer!("Button Play", |c| {
+        if let Some(img) = &mut ui.play.icon {
+            img.sprite = if model.player.playing { art::icons::PAUSE } else { art::icons::PLAY };
+        }
+        ui.play.render(&mut c, &ctx, r.buttons[1]);
+    });
+    push_layer!("Button Next", |c| ui.next.render(&mut c, &ctx, r.buttons[2]));
+    push_layer!("Seek Bar", |c| {
+        ui.seek.rect = r.seek;
+        (ui.seek.pos, ui.seek.len) = model.player.progress();
+        ui.seek.render(&mut c, &ctx, r.seek);
+    });
+
+    build_psp(name, w, h, &layers)
+}
+
+fn encode_png(px: &[u32], w: u32, h: u32) -> Option<Vec<u8>> {
+    use image::codecs::png::PngEncoder;
+    use image::{ColorType, ImageEncoder};
+    let mut rgba = Vec::with_capacity(px.len() * 4);
+    for &p in px {
+        rgba.push(((p >> 16) & 0xFF) as u8);
+        rgba.push(((p >> 8) & 0xFF) as u8);
+        rgba.push((p & 0xFF) as u8);
+        rgba.push(((p >> 24) & 0xFF) as u8);
+    }
+    let mut out = Vec::new();
+    PngEncoder::new(&mut out).write_image(&rgba, w, h, ColorType::Rgba8.into()).ok()?;
+    Some(out)
+}
+
+fn b64_encode(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = *chunk.get(1).unwrap_or(&0) as usize;
+        let b2 = *chunk.get(2).unwrap_or(&0) as usize;
+        s.push(T[b0 >> 2] as char);
+        s.push(T[((b0 & 3) << 4) | (b1 >> 4)] as char);
+        s.push(if chunk.len() > 1 { T[((b1 & 15) << 2) | (b2 >> 6)] as char } else { '=' });
+        s.push(if chunk.len() > 2 { T[b2 & 63] as char } else { '=' });
+    }
+    s
+}
+
+fn json_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn build_psp(name: &str, w: i32, h: i32, layers: &[(&str, Vec<u32>)]) -> Option<Vec<u8>> {
+    use std::fmt::Write as _;
+    let mut layers_json = String::new();
+    for (idx, (lname, px)) in layers.iter().enumerate() {
+        let png = encode_png(px, w as u32, h as u32)?;
+        let b64 = b64_encode(&png);
+        let history = format!("{{\"Actions\":[],\"Index\":0,\"_source\":\"{b64}\"}}");
+        if idx > 0 {
+            layers_json.push(',');
+        }
+        let _ = write!(
+            layers_json,
+            "{{\"Id\":\"flp{:029x}\",\"Name\":\"{}\",\"Opacity\":1.0,\"Hidden\":false,\"Linked\":false,\"LinkedFrameIndex\":-1,\"CelAbsent\":false,\"Outline\":0,\"Lock\":0,\"Sx\":0,\"Sy\":0,\"Scripts\":[],\"Version\":1,\"_historyJson\":\"{}\"}}",
+            idx + 1,
+            json_esc(lname),
+            json_esc(&history)
+        );
+    }
+
+    let doc = format!(
+        "{{\"Version\":2,\"Id\":\"flp00000000000000000000000000001\",\"Name\":\"{}\",\"Source\":\"\",\"Width\":{},\"Height\":{},\"Type\":0,\"Clips\":[{{\"Id\":\"flp00000000000000000000000000002\",\"Name\":\"Clip 1\",\"Frames\":[{{\"Id\":\"flp00000000000000000000000000003\",\"Delay\":0.3,\"Layers\":[{}],\"LayerGroups\":[],\"ActiveLayerIndex\":0}}],\"LayerTypes\":[],\"FrameGroups\":[],\"ActiveFrameIndex\":0}}],\"Background\":true,\"BackgroundColor\":{{\"r\":0.0,\"g\":0.0,\"b\":0.0,\"a\":0.0}},\"TileMode\":false,\"TileFade\":50,\"ActiveClipIndex\":0}}",
+        json_esc(name),
+        w,
+        h,
+        layers_json
+    );
+    Some(doc.into_bytes())
+}
+
 /// Seek strip only: a playing tick costs one strip, not a full frame.
 pub fn render_progress(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
     let r = areas(area);
@@ -311,6 +483,13 @@ pub fn render_progress(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
 }
 
 fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
+    let mut panes = [Rect::default(); 2];
+    layout::row(area, &LYRIC_SPLIT, LYRIC_GAP, LYRIC_PADDING, &mut panes);
+    render_cover_pane(ui, model, panes[0], c);
+    render_lyrics_pane(ui, model, panes[1], c);
+}
+
+fn sync_details(ui: &mut Ui, model: &Model) {
     let cur_path = model.player.current.and_then(|i| model.library.path(i));
     if let Some(p) = cur_path {
         if ui.details.as_ref().map(|(k, _)| k.as_str()) != Some(p) {
@@ -362,11 +541,10 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
         ui.lyrics_rx = None;
         ui.cover_rx = None;
     }
+}
 
-    let mut panes = [Rect::default(); 2];
-    layout::row(area, &LYRIC_SPLIT, LYRIC_GAP, LYRIC_PADDING, &mut panes);
-    let (left, right) = (panes[0], panes[1]);
-
+fn render_cover_pane(ui: &mut Ui, model: &Model, left: Rect, c: &mut Canvas) {
+    sync_details(ui, model);
     // Left pane: smaller pixelated cover art framed like the Now Playing plate.
     let side = (left.w.min(left.h) * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0);
     let sq = Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side);
@@ -387,8 +565,10 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
         let msg = if ui.cover_rx.is_some() { "Loading..." } else { "No cover" };
         draw_center_status(c, sq, msg);
     }
+}
 
-    // Right pane: synced (LRC) or plain lyrics, wrapped to pane width.
+fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
+    sync_details(ui, model);
     let Some((_, details)) = ui.details.as_ref() else {
         draw_center_status(c, right, "No lyrics");
         return;

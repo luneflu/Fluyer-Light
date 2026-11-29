@@ -4,6 +4,7 @@
 pub enum Key {
     Escape,
     Q,
+    S,
     Left,
     Right,
     Up,
