@@ -11,6 +11,8 @@ main.rs  winit loop, Presenter, event → app
     ui/     view.rs   owned Ui tree + flex consts; areas() derives every rect
     fluyer-pxui   gfx, view(::View/Hit), layout(flex), font, theme, widgets, platform::Presenter
     fluyer-audio  flat fns: init/play/toggle/seek/is_playing/progress/quit
++
++  crates/bundle  fluyer-bundle: build-time packaging only (macOS .app), never linked
 ```
 
 Rules, grep-checkable:
@@ -28,6 +30,9 @@ cargo build --release --offline
 cargo run -p fluyer-pxui --release --example gen_font -- 48      # atlas
 cargo run -p fluyer-pxui --release --example gen_icons          # icon masks
 cargo run -p fluyer-pxui --release --example gen_boxes          # box plates
+
+# package (after a release build); see docs/BUNDLE.md
+cargo run -p fluyer-bundle -- macos            # -> target/Fluyer Light.app
 ```
 Bakers resolve `CARGO_MANIFEST_DIR/../../assets` and write into `crates/pxui/src/`.
 

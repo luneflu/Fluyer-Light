@@ -727,6 +727,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fluyer-bundle"
+version = "0.1.0"
+
+[[package]]
 name = "fluyer-light"
 version = "0.1.0"
 dependencies = [

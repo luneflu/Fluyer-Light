@@ -1,0 +1,10 @@
+[package]
+name = "fluyer-bundle"
+version = "0.1.0"
+edition = "2021"
+description = "Packaging tool: builds platform app bundles for fluyer-light"
+publish = false
+
+[[bin]]
+name = "fluyer-bundle"
+path = "src/main.rs"

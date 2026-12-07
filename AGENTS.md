@@ -4,6 +4,7 @@ Pixel music player. Rust workspace, no runtime UI dependency besides winit/softb
 ```
 crates/pxui   fluyer-pxui  canvas, baked wood text, widgets, presenters
 crates/audio  fluyer-audio miniaudio device + decoder (one path, all OS)
+crates/bundle fluyer-bundle packaging tool (macOS .app), not linked by the app
 src/          fluyer-light  bin: main(winit) → app(glue) → core(logic) + ui(composition)
 ```
 
@@ -16,6 +17,7 @@ Read only what the task touches:
 | [docs/TEXT.md](docs/TEXT.md) | baked wood font atlas, gen_font variants, text/art scale grid |
 | [docs/PRESENTER.md](docs/PRESENTER.md) | macOS IOSurface presenter, softbuffer fallback, resize/cursor mapping |
 | [docs/AUDIO.md](docs/AUDIO.md) | playback API, C backends, link flags |
+| [docs/BUNDLE.md](docs/BUNDLE.md) | packaging: macOS .app, ad-hoc signing, install |
 
 ## Docs are part of the change
 Adding, modifying or removing a feature means the same commit updates the doc that
