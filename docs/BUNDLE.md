@@ -6,6 +6,9 @@ already-built release binary in a platform bundle.
 ```
 cargo build --release
 cargo run -p fluyer-bundle -- macos      # -> target/Fluyer Light.app
+
+cargo build --release --target aarch64-linux-android --lib
+cargo run -p fluyer-bundle -- android    # -> target/fluyer-light.apk
 ```
 
 ## macOS (`macos()`)
@@ -26,3 +29,8 @@ cargo run -p fluyer-bundle -- macos      # -> target/Fluyer Light.app
 - `--deep` is not needed (one Mach-O, no nested bundles); adding it does not fix Gatekeeper.
 - The .app is ad-hoc (`flags=0x2(adhoc)`), so each rebuild changes the signature hash: a
   previously granted "Open anyway" may need repeating.
+
+## Android (`android()`)
+- `target/fluyer-light.apk`: `NativeActivity` (`hasCode="false"`, zero Java/Gradle), `lib/arm64-v8a/libfluyer_light.so`.
+- Packaged via `aapt2` + `zip` + `zipalign` + `apksigner` (auto-generates `~/.android/debug.keystore` if missing).
+- Install: `adb install -r target/fluyer-light.apk`.

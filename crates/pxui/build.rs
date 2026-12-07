@@ -32,8 +32,8 @@ fn bake_if_missing() {
 fn main() {
     bake_if_missing();
 
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        return; // Windows uses softbuffer; no C presenter.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+        return; // Only macOS uses present.m; other OSes use softbuffer.
     }
 
     let out = std::env::var("OUT_DIR").unwrap();

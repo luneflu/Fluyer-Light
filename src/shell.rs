@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowId};
@@ -57,18 +57,26 @@ impl Shell {
             Outcome::Redraw => self.present(),
             Outcome::Progress => self.present_progress(),
             Outcome::PickFolder => {
-                self.present();
-                let mut dialog = rfd::FileDialog::new();
-                let cur = self.app.folder();
-                if !cur.is_empty() {
-                    dialog = dialog.set_directory(cur);
+                #[cfg(not(target_os = "android"))]
+                {
+                    self.present();
+                    let mut dialog = rfd::FileDialog::new();
+                    let cur = self.app.folder();
+                    if !cur.is_empty() {
+                        dialog = dialog.set_directory(cur);
+                    }
+                    if let Some(dir) = dialog.pick_folder() {
+                        self.app.set_folder(dir.to_string_lossy().into_owned());
+                    } else {
+                        self.app.clear_folder_press();
+                    }
+                    self.present();
                 }
-                if let Some(dir) = dialog.pick_folder() {
-                    self.app.set_folder(dir.to_string_lossy().into_owned());
-                } else {
+                #[cfg(target_os = "android")]
+                {
                     self.app.clear_folder_press();
+                    self.present();
                 }
-                self.present();
             }
             Outcome::Idle => {}
         }
@@ -143,6 +151,11 @@ impl ApplicationHandler for Handler {
         let mut app = App::new(design.0, design.1);
         #[cfg(target_os = "macos")]
         app.set_inset(28 / fluyer_pxui::theme::SCALE);
+        #[cfg(target_os = "android")]
+        {
+            app.set_inset(24 / fluyer_pxui::theme::SCALE);
+            app.set_bottom_inset(48 / fluyer_pxui::theme::SCALE);
+        }
         let mut sh = Shell {
             window,
             presenter,
@@ -201,6 +214,25 @@ impl ApplicationHandler for Handler {
                 };
                 if rows != 0.0 {
                     sh.dispatch(Event::Wheel { rows, pixels });
+                }
+            }
+            WindowEvent::Touch(t) => {
+                let (x, y) = sh.presenter.cursor(t.location);
+                match t.phase {
+                    TouchPhase::Started => {
+                        sh.cursor = (x as f64, y as f64);
+                        sh.dispatch(Event::MouseDown { x, y });
+                    }
+                    TouchPhase::Moved => {
+                        let dy = sh.cursor.1 - y as f64;
+                        sh.cursor = (x as f64, y as f64);
+                        if dy.abs() >= 1.0 {
+                            sh.dispatch(Event::Wheel { rows: dy, pixels: true });
+                        }
+                    }
+                    TouchPhase::Ended | TouchPhase::Cancelled => {
+                        sh.dispatch(Event::MouseUp);
+                    }
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -269,6 +301,14 @@ impl ApplicationHandler for Handler {
 /// Run the app to completion.
 pub fn run() {
     let el = EventLoop::new().expect("event loop");
+    let mut h = Handler { shell: None };
+    el.run_app(&mut h).expect("run");
+}
+
+#[cfg(target_os = "android")]
+pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
+    use winit::platform::android::EventLoopBuilderExtAndroid;
+    let el = EventLoop::builder().with_android_app(app).build().expect("event loop");
     let mut h = Handler { shell: None };
     el.run_app(&mut h).expect("run");
 }

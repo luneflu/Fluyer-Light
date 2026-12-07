@@ -6,15 +6,25 @@ name = "fluyer-light"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+name = "fluyer_light"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "fluyer-light"
+path = "src/main.rs"
+
 [dependencies]
 fluyer-audio = { path = "crates/audio" }
 fluyer-pxui = { path = "crates/pxui" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 lofty = "0.22"
-rfd = "0.15"
 rkyv = "0.8"
 ureq = "3"
-winit = "0.30"
+winit = { version = "0.30", features = ["android-native-activity"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = "0.15"
 
 [profile.release]
 lto = "fat"

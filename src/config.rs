@@ -9,10 +9,17 @@ pub fn music_dir() -> PathBuf {
             return PathBuf::from(p);
         }
     }
-    let home = std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .unwrap_or_default();
-    PathBuf::from(home).join("Music")
+    #[cfg(target_os = "android")]
+    {
+        return PathBuf::from("/sdcard/Music");
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let home = std::env::var("HOME")
+            .or_else(|_| std::env::var("USERPROFILE"))
+            .unwrap_or_default();
+        PathBuf::from(home).join("Music")
+    }
 }
 
 /// Binary track/state cache (`tracks.rkyv`) in the OS app-data folder.
@@ -74,7 +81,10 @@ fn data_dir() -> PathBuf {
         })
         .unwrap_or_else(|_| PathBuf::from("."));
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_os = "android")]
+    let base = PathBuf::from("/data/data/dev.fluyer.light/files");
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "android")))]
     let base = std::env::var("XDG_DATA_HOME")
         .ok()
         .filter(|s| !s.is_empty())

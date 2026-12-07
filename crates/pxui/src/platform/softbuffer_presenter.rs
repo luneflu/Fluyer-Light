@@ -14,6 +14,7 @@ use crate::theme::SCALE;
 pub struct Presenter {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     size: (i32, i32), // physical px
+    scale: i32,       // physical px per design px (`SCALE * window.scale_factor()`)
     scratch: Vec<u32>,
 }
 
@@ -25,17 +26,18 @@ impl Presenter {
         let surface = softbuffer::Context::new(window.clone())
             .and_then(|ctx| softbuffer::Surface::new(&ctx, window.clone()))
             .ok()?;
-        let mut p = Self { surface, size: (0, 0), scratch: Vec::new() };
+        let mut p = Self { surface, size: (0, 0), scale: SCALE, scratch: Vec::new() };
         p.resize(window, size);
         Some(p)
     }
 
     /// Design px: the window box divided by the buffer scale.
     pub fn size(&self) -> (i32, i32) {
-        (self.size.0 / SCALE, self.size.1 / SCALE)
+        (self.size.0 / self.scale, self.size.1 / self.scale)
     }
 
-    pub fn resize(&mut self, _window: &Window, size: PhysicalSize<u32>) {
+    pub fn resize(&mut self, window: &Window, size: PhysicalSize<u32>) {
+        self.scale = (SCALE as f64 * window.scale_factor()).round().max(1.0) as i32;
         let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
             return;
         };
@@ -53,7 +55,7 @@ impl Presenter {
 
     /// Physical px to design px (fractional, for sub-pixel scroll accumulation).
     pub fn px_to_design(&self, v: f64) -> f64 {
-        v / SCALE as f64
+        v / self.scale as f64
     }
 
     pub fn draw(&mut self, f: impl FnOnce(&mut Canvas)) {
@@ -61,7 +63,7 @@ impl Presenter {
         if pw <= 0 || ph <= 0 {
             return;
         }
-        let (dw, dh) = (pw / SCALE, ph / SCALE);
+        let (dw, dh) = self.size();
         let dirty = {
             let mut c = Canvas::new(&mut self.scratch, dw, dh);
             f(&mut c);
@@ -69,7 +71,7 @@ impl Presenter {
         };
         let Ok(mut buf) = self.surface.buffer_mut() else { return };
         // Only the dirty rect: a progress tick repaints a strip, not the frame.
-        gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, SCALE, dirty);
+        gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, self.scale, dirty);
         let _ = buf.present();
     }
 }

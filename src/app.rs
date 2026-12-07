@@ -28,6 +28,7 @@ pub struct App {
     w: i32,
     h: i32,
     inset: i32,
+    bottom_inset: i32,
     wheel_accum: f64, // sub-pixel scroll not yet applied
     scan_rx: Option<Receiver<Library>>,
 }
@@ -47,7 +48,7 @@ impl App {
         };
         let model = Model::new(lib, loading);
         let ui = view::build();
-        let mut app = Self { model, ui, w, h, inset: 0, wheel_accum: 0.0, scan_rx: None };
+        let mut app = Self { model, ui, w, h, inset: 0, bottom_inset: 0, wheel_accum: 0.0, scan_rx: None };
         if !app.model.player.init() {
             println!("audio: engine init failed");
         }
@@ -114,10 +115,16 @@ impl App {
         self.remap();
     }
 
-    /// Height of the transparent titlebar strip a shell may keep above us.
+    /// Height of top/bottom system bar strips a shell may keep around us.
     #[allow(dead_code)]
     pub fn set_inset(&mut self, px: i32) {
         self.inset = px;
+        self.remap();
+    }
+
+    #[allow(dead_code)]
+    pub fn set_bottom_inset(&mut self, px: i32) {
+        self.bottom_inset = px;
         self.remap();
     }
 
@@ -125,9 +132,9 @@ impl App {
         self.inset
     }
 
-    /// Window box, minus the inset shell strip.
+    /// Window box, minus top/bottom inset shell strips.
     fn area(&self) -> Rect {
-        Rect::new(0, self.inset, self.w, (self.h - self.inset).max(0))
+        Rect::new(0, self.inset, self.w, (self.h - self.inset - self.bottom_inset).max(0))
     }
 
     fn remap(&mut self) {
