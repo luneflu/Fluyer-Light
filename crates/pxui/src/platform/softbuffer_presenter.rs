@@ -69,11 +69,12 @@ impl Presenter {
             f(&mut c);
             c.take_dirty()
         };
+        let _ = dirty;
         let Ok(mut buf) = self.surface.buffer_mut() else { return };
         // Android's ANativeWindow buffer is not persistent across presents, so
         // copy full `scratch` (progress ticks still only render the seek strip).
         #[cfg(target_os = "android")]
-        gfx::magnify(&mut buf, pw, ph, &self.scratch, dw, dh, self.scale);
+        gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, self.scale, gfx::Rect::new(0, 0, dw, dh));
         #[cfg(not(target_os = "android"))]
         gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, self.scale, dirty);
         let _ = buf.present();
