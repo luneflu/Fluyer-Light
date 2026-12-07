@@ -112,14 +112,114 @@ fn android() {
         .unwrap_or_else(|| fail("no platforms in ANDROID_HOME"));
     let android_jar = plat.join("android.jar");
     let aapt2 = bt.join("aapt2");
+    let d8 = bt.join("d8");
     let zipalign = bt.join("zipalign");
     let apksigner = bt.join("apksigner");
 
     let stage = root.join("target/android-apk");
     let _ = fs::remove_dir_all(&stage);
     let lib_dir = stage.join("lib/arm64-v8a");
+    let java_dir = stage.join("java/dev/fluyer/light");
+    let classes_dir = stage.join("classes");
     fs::create_dir_all(&lib_dir).expect("lib/arm64-v8a");
+    fs::create_dir_all(&java_dir).expect("java dir");
+    fs::create_dir_all(&classes_dir).expect("classes dir");
     fs::copy(&so, lib_dir.join("libfluyer_light.so")).expect("copy .so");
+
+    let java_src = java_dir.join("FluyerActivity.java");
+    fs::write(
+        &java_src,
+        r#"package dev.fluyer.light;
+
+import android.app.NativeActivity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.DocumentsContract;
+
+public class FluyerActivity extends NativeActivity {
+    private static final int REQ_FOLDER = 1001;
+
+    static {
+        System.loadLibrary("fluyer_light");
+    }
+
+    private native void nativeOnFolderPicked(String path);
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        String perm = Build.VERSION.SDK_INT >= 33
+            ? "android.permission.READ_MEDIA_AUDIO"
+            : "android.permission.READ_EXTERNAL_STORAGE";
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{perm}, 1);
+        }
+    }
+
+    public void pickFolder() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i, REQ_FOLDER);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_FOLDER) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            nativeOnFolderPicked(null);
+            return;
+        }
+        Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
+        String docId = DocumentsContract.getTreeDocumentId(uri);
+        String path = null;
+        if (docId != null) {
+            int colon = docId.indexOf(':');
+            if (colon >= 0) {
+                String vol = docId.substring(0, colon);
+                String sub = docId.substring(colon + 1);
+                String root = "primary".equals(vol) ? "/storage/emulated/0" : ("/storage/" + vol);
+                path = sub.isEmpty() ? root : (root + "/" + sub);
+            }
+        }
+        nativeOnFolderPicked(path);
+    }
+}
+"#,
+    )
+    .expect("FluyerActivity.java");
+
+    run_cmd(
+        Command::new("javac")
+            .args(["--release", "8", "-cp"])
+            .arg(&android_jar)
+            .args(["-d"])
+            .arg(&classes_dir)
+            .arg(&java_src),
+        "javac",
+    );
+
+    let mut class_files: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(classes_dir.join("dev/fluyer/light")).expect("classes").flatten() {
+        if entry.path().extension().is_some_and(|e| e == "class") {
+            class_files.push(entry.path());
+        }
+    }
+    run_cmd(
+        Command::new(&d8)
+            .arg("--lib")
+            .arg(&android_jar)
+            .arg("--output")
+            .arg(&stage)
+            .args(&class_files),
+        "d8",
+    );
 
     let manifest = stage.join("AndroidManifest.xml");
     fs::write(
@@ -136,9 +236,9 @@ fn android() {
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application
         android:label="{APP_NAME}"
-        android:hasCode="false">
+        android:hasCode="true">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="dev.fluyer.light.FluyerActivity"
             android:exported="true"
             android:configChanges="orientation|keyboardHidden|screenSize">
             <meta-data android:name="android.app.lib_name" android:value="fluyer_light" />
@@ -167,14 +267,14 @@ fn android() {
         "aapt2 link",
     );
 
-    // Add lib/arm64-v8a/libfluyer_light.so into the APK zip.
+    // Add lib/ and classes.dex into the APK zip.
     run_cmd(
         Command::new("zip")
             .current_dir(&stage)
             .args(["-q", "-r"])
             .arg(&unaligned)
-            .arg("lib"),
-        "zip lib/",
+            .args(["lib", "classes.dex"]),
+        "zip lib/ + classes.dex",
     );
 
     let aligned = stage.join("aligned.apk");

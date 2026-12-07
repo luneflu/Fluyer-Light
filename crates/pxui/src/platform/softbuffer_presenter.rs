@@ -70,7 +70,11 @@ impl Presenter {
             c.take_dirty()
         };
         let Ok(mut buf) = self.surface.buffer_mut() else { return };
-        // Only the dirty rect: a progress tick repaints a strip, not the frame.
+        // Android's ANativeWindow buffer is not persistent across presents, so
+        // copy full `scratch` (progress ticks still only render the seek strip).
+        #[cfg(target_os = "android")]
+        gfx::magnify(&mut buf, pw, ph, &self.scratch, dw, dh, self.scale);
+        #[cfg(not(target_os = "android"))]
         gfx::magnify_rect(&mut buf, pw, ph, &self.scratch, dw, dh, self.scale, dirty);
         let _ = buf.present();
     }

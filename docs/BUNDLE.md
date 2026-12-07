@@ -31,6 +31,7 @@ cargo run -p fluyer-bundle -- android    # -> target/fluyer-light.apk
   previously granted "Open anyway" may need repeating.
 
 ## Android (`android()`)
-- `target/fluyer-light.apk`: `NativeActivity` (`hasCode="false"`, zero Java/Gradle), `lib/arm64-v8a/libfluyer_light.so`.
-- Packaged via `aapt2` + `zip` + `zipalign` + `apksigner` (auto-generates `~/.android/debug.keystore` if missing).
+- `target/fluyer-light.apk`: `dev.fluyer.light.FluyerActivity` (`NativeActivity` subclass compiled with `javac` + `d8` -> `classes.dex`, `hasCode="true"`), `lib/arm64-v8a/libfluyer_light.so`.
+- `FluyerActivity` requests `READ_MEDIA_AUDIO` (API 33+) / `READ_EXTERNAL_STORAGE` on launch and opens native `ACTION_OPEN_DOCUMENT_TREE` on folder tap, converting `primary:<sub>` -> `/storage/emulated/0/<sub>` for `std::fs` + `lofty`.
+- Packaged via `aapt2` + `d8` + `zip` + `zipalign` + `apksigner` (auto-generates `~/.android/debug.keystore` if missing).
 - Install: `adb install -r target/fluyer-light.apk`.

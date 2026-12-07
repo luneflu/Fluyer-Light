@@ -74,8 +74,8 @@ impl Shell {
                 }
                 #[cfg(target_os = "android")]
                 {
-                    self.app.clear_folder_press();
                     self.present();
+                    android_pick_folder();
                 }
             }
             Outcome::Idle => {}
@@ -116,7 +116,14 @@ struct Handler {
 
 impl ApplicationHandler for Handler {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.shell.is_some() {
+        if let Some(sh) = self.shell.as_mut() {
+            let size = sh.window.inner_size();
+            if let Some(p) = Presenter::attach(&sh.window, size) {
+                sh.presenter = p;
+                sh.app.resize(sh.presenter.size().0, sh.presenter.size().1);
+                sh.early_frames = EARLY_FRAMES;
+                sh.present();
+            }
             return;
         }
         let attrs = Window::default_attributes()
@@ -275,6 +282,15 @@ impl ApplicationHandler for Handler {
             if sh.app.poll_scan() {
                 sh.present();
             }
+            #[cfg(target_os = "android")]
+            if let Some(picked) = take_picked_folder() {
+                if let Some(dir) = picked {
+                    sh.app.set_folder(dir);
+                } else {
+                    sh.app.clear_folder_press();
+                }
+                sh.present();
+            }
             if sh.last_tick.elapsed() >= TICK {
                 sh.last_tick = Instant::now();
                 sh.dispatch(Event::Tick);
@@ -308,7 +324,82 @@ pub fn run() {
 #[cfg(target_os = "android")]
 pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
     use winit::platform::android::EventLoopBuilderExtAndroid;
+    let _ = ANDROID_APP.set(app.clone());
     let el = EventLoop::builder().with_android_app(app).build().expect("event loop");
     let mut h = Handler { shell: None };
     el.run_app(&mut h).expect("run");
+}
+
+#[cfg(target_os = "android")]
+static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> =
+    std::sync::OnceLock::new();
+#[cfg(target_os = "android")]
+static PICKED_DIR: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "android")]
+fn take_picked_folder() -> Option<Option<String>> {
+    PICKED_DIR.lock().ok()?.take()
+}
+
+#[cfg(target_os = "android")]
+fn android_pick_folder() {
+    use std::ffi::{c_char, c_int, c_void};
+    let Some(app) = ANDROID_APP.get() else { return };
+    unsafe {
+        let vm = app.vm_as_ptr() as *const *const *const c_void;
+        let attach: extern "C" fn(*const c_void, *mut *const *const *const c_void, *const c_void) -> c_int =
+            std::mem::transmute((*vm).offset(4).read());
+        let mut env: *const *const *const c_void = std::ptr::null();
+        if attach(vm as *const c_void, &mut env, std::ptr::null()) != 0 || env.is_null() {
+            return;
+        }
+        let act = app.activity_as_ptr();
+        let get_cls: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute((*env).offset(31).read());
+        let get_mid: extern "C" fn(*const c_void, *const c_void, *const c_char, *const c_char) -> *const c_void =
+            std::mem::transmute((*env).offset(33).read());
+        let call_void: extern "C" fn(*const c_void, *const c_void, *const c_void) =
+            std::mem::transmute((*env).offset(61).read());
+        let cls = get_cls(env as *const c_void, act);
+        if cls.is_null() {
+            return;
+        }
+        let mid = get_mid(env as *const c_void, cls, c"pickFolder".as_ptr(), c"()V".as_ptr());
+        if !mid.is_null() {
+            call_void(env as *const c_void, act, mid);
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnFolderPicked(
+    env: *const *const *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+    jstr: *const std::ffi::c_void,
+) {
+    use std::ffi::{c_char, c_void, CStr};
+    let path = if jstr.is_null() {
+        None
+    } else {
+        unsafe {
+            let get_utf: extern "C" fn(*const c_void, *const c_void, *mut u8) -> *const c_char =
+                std::mem::transmute((*env).offset(169).read());
+            let rel_utf: extern "C" fn(*const c_void, *const c_void, *const c_char) =
+                std::mem::transmute((*env).offset(170).read());
+            let ptr = get_utf(env as *const c_void, jstr, std::ptr::null_mut());
+            let s = if ptr.is_null() {
+                None
+            } else {
+                Some(CStr::from_ptr(ptr).to_string_lossy().into_owned())
+            };
+            if !ptr.is_null() {
+                rel_utf(env as *const c_void, jstr, ptr);
+            }
+            s
+        }
+    };
+    if let Ok(mut slot) = PICKED_DIR.lock() {
+        *slot = Some(path);
+    }
 }
