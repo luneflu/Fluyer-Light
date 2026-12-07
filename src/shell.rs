@@ -32,6 +32,8 @@ struct Shell {
     mods: ModifiersState,
     last_tick: Instant,
     last_title_click: Option<(Instant, (i32, i32))>,
+    touch_start: Option<(f64, f64)>,
+    touch_dragged: bool,
     early_frames: u8,
     quit: bool,
 }
@@ -171,6 +173,8 @@ impl ApplicationHandler for Handler {
             mods: ModifiersState::empty(),
             last_tick: Instant::now(),
             last_title_click: None,
+            touch_start: None,
+            touch_dragged: false,
             early_frames: EARLY_FRAMES,
             quit: false,
         };
@@ -228,16 +232,27 @@ impl ApplicationHandler for Handler {
                 match t.phase {
                     TouchPhase::Started => {
                         sh.cursor = (x as f64, y as f64);
-                        sh.dispatch(Event::MouseDown { x, y });
+                        sh.touch_start = Some((x as f64, y as f64));
+                        sh.touch_dragged = false;
                     }
                     TouchPhase::Moved => {
                         let dy = sh.cursor.1 - y as f64;
                         sh.cursor = (x as f64, y as f64);
-                        if dy.abs() >= 1.0 {
+                        if let Some((sx, sy)) = sh.touch_start {
+                            if (x as f64 - sx).abs() > 2.0 || (y as f64 - sy).abs() > 2.0 {
+                                sh.touch_dragged = true;
+                            }
+                        }
+                        if sh.touch_dragged && dy.abs() >= 1.0 {
                             sh.dispatch(Event::Wheel { rows: dy, pixels: true });
                         }
                     }
                     TouchPhase::Ended | TouchPhase::Cancelled => {
+                        if matches!(t.phase, TouchPhase::Ended) && !sh.touch_dragged {
+                            sh.dispatch(Event::MouseDown { x, y });
+                        }
+                        sh.touch_start = None;
+                        sh.touch_dragged = false;
                         sh.dispatch(Event::MouseUp);
                     }
                 }
