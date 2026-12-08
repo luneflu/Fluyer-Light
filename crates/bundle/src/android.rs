@@ -8,7 +8,7 @@ use crate::fail;
 const FLUYER_ACTIVITY: &str = include_str!("../../../android/FluyerActivity.java");
 const ANDROID_MANIFEST: &str = include_str!("../../../android/AndroidManifest.xml");
 
-pub fn build(root: &Path, arch: &str) {
+pub fn build(root: &Path, arch: &str, profile: &str) {
     let abis: &[(&str, &str)] = match arch {
         "arm64" | "aarch64" => &[("aarch64-linux-android", "arm64-v8a")],
         "x86_64" => &[("x86_64-linux-android", "x86_64")],
@@ -38,12 +38,16 @@ pub fn build(root: &Path, arch: &str) {
     let _ = fs::remove_dir_all(&stage);
 
     for &(triple, abi) in abis {
-        let so = root.join(format!("target/{triple}/release/libfluyer_light.so"));
+        let mut cargo = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+        cargo.args(["build", "--target", triple, "--lib"]);
+        if profile == "release" {
+            cargo.arg("--release");
+        }
+        run_cmd(&mut cargo, &format!("cargo build {triple}"));
+
+        let so = root.join(format!("target/{triple}/{profile}/libfluyer_light.so"));
         if !so.is_file() {
-            fail(&format!(
-                "missing {}: run `cargo build --release --target {triple} --lib` first",
-                so.display()
-            ));
+            fail(&format!("missing {}", so.display()));
         }
         let lib_dir = stage.join("lib").join(abi);
         fs::create_dir_all(&lib_dir).expect("lib/<abi>");
@@ -162,6 +166,42 @@ pub fn build(root: &Path, arch: &str) {
 
     println!("bundle: {}", apk.display());
     println!("install: adb install -r \"{}\"", apk.display());
+}
+
+/// Install, launch, then stream logcat for the app pid (dev loop).
+pub fn run_and_log(apk: &Path) {
+    run_cmd(Command::new("adb").arg("install").arg("-r").arg(apk), "adb install");
+    let _ = Command::new("adb")
+        .args(["shell", "am", "force-stop", "dev.fluyer.light"])
+        .status();
+    run_cmd(
+        Command::new("adb").args([
+            "shell",
+            "am",
+            "start",
+            "-n",
+            "dev.fluyer.light/dev.fluyer.light.FluyerActivity",
+        ]),
+        "adb am start",
+    );
+    std::thread::sleep(std::time::Duration::from_millis(600));
+
+    let pid = Command::new("adb")
+        .args(["shell", "pidof", "-s", "dev.fluyer.light"])
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    if pid.is_empty() {
+        fail("app not running: adb shell pidof dev.fluyer.light empty");
+    }
+
+    println!("logcat: pid {pid} (ctrl-c to stop)");
+    let mut log = Command::new("adb")
+        .args(["logcat", "--pid", &pid])
+        .spawn()
+        .unwrap_or_else(|e| fail(&format!("adb logcat: {e}")));
+    let _ = log.wait();
 }
 
 fn newest_subdir(dir: &Path) -> Option<PathBuf> {

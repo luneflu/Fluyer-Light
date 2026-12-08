@@ -2,7 +2,8 @@
 // this only assembles the platform app bundle around the binary.
 //
 // cargo run -p fluyer-bundle -- macos
-// cargo run -p fluyer-bundle -- android [arm64|x86_64|all]
+// cargo run -p fluyer-bundle -- android [arm64|x86_64|all] [--dev]
+//   --dev: debug .so, then install + launch + stream logcat
 
 mod android;
 mod macos;
@@ -19,8 +20,14 @@ fn main() {
     match target.as_str() {
         "macos" => macos::build(&root()),
         "android" => {
-            let arch = env::args().nth(2).unwrap_or_else(|| "arm64".into());
-            android::build(&root(), &arch);
+            let rest: Vec<String> = env::args().skip(2).collect();
+            let dev = rest.iter().any(|a| a == "--dev");
+            let arch = rest.iter().find(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| "arm64".into());
+            let root = root();
+            android::build(&root, &arch, if dev { "debug" } else { "release" });
+            if dev {
+                android::run_and_log(&root.join("target/fluyer-light.apk"));
+            }
         }
         other => fail(&format!("unknown target {other:?} (expected: macos | android)")),
     }
