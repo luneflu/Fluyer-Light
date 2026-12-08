@@ -132,8 +132,16 @@ fn android() {
         r#"package dev.fluyer.light;
 
 import android.app.NativeActivity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.hardware.usb.UsbConstants;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -141,12 +149,74 @@ import android.provider.DocumentsContract;
 
 public class FluyerActivity extends NativeActivity {
     private static final int REQ_FOLDER = 1001;
+    private static final String ACTION_USB_PERM = "dev.fluyer.light.USB_PERMISSION";
 
     static {
         System.loadLibrary("fluyer_light");
     }
 
     private native void nativeOnFolderPicked(String path);
+    private native void nativeOnUsbDac(int fd, int vid, int pid, String name);
+
+    private UsbDeviceConnection usbConn;
+    private int usbDevId = -1;
+
+    private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            String act = intent.getAction();
+            UsbDevice dev = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if (ACTION_USB_PERM.equals(act) && dev != null) {
+                if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                    openUsbAudio(dev);
+                }
+            } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(act) && dev != null) {
+                if (isAudioDac(dev)) requestOrOpenUsb(dev);
+            } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(act) && dev != null) {
+                if (dev.getDeviceId() == usbDevId) closeUsbAudio();
+            }
+        }
+    };
+
+    private static boolean isAudioDac(UsbDevice dev) {
+        for (int i = 0; i < dev.getInterfaceCount(); i++) {
+            if (dev.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_AUDIO) return true;
+        }
+        return false;
+    }
+
+    private void requestOrOpenUsb(UsbDevice dev) {
+        UsbManager mgr = (UsbManager) getSystemService(Context.USB_SERVICE);
+        if (mgr == null) return;
+        if (mgr.hasPermission(dev)) {
+            openUsbAudio(dev);
+        } else {
+            int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+            PendingIntent pi = PendingIntent.getBroadcast(this, 0, new Intent(ACTION_USB_PERM), flags);
+            mgr.requestPermission(dev, pi);
+        }
+    }
+
+    private void openUsbAudio(UsbDevice dev) {
+        UsbManager mgr = (UsbManager) getSystemService(Context.USB_SERVICE);
+        if (mgr == null) return;
+        closeUsbAudio();
+        UsbDeviceConnection conn = mgr.openDevice(dev);
+        if (conn == null) return;
+        usbConn = conn;
+        usbDevId = dev.getDeviceId();
+        String name = dev.getProductName() != null ? dev.getProductName() : "USB DAC";
+        nativeOnUsbDac(conn.getFileDescriptor(), dev.getVendorId(), dev.getProductId(), name);
+    }
+
+    private void closeUsbAudio() {
+        if (usbConn != null) {
+            nativeOnUsbDac(-1, 0, 0, null);
+            usbConn.close();
+            usbConn = null;
+            usbDevId = -1;
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -157,6 +227,27 @@ public class FluyerActivity extends NativeActivity {
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{perm}, 1);
         }
+        IntentFilter f = new IntentFilter(ACTION_USB_PERM);
+        f.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(usbReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(usbReceiver, f);
+        }
+        UsbManager mgr = (UsbManager) getSystemService(Context.USB_SERVICE);
+        if (mgr != null) {
+            for (UsbDevice d : mgr.getDeviceList().values()) {
+                if (isAudioDac(d)) { requestOrOpenUsb(d); break; }
+            }
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(usbReceiver); } catch (Exception ignored) {}
+        closeUsbAudio();
+        super.onDestroy();
     }
 
     public void pickFolder() {
@@ -231,6 +322,7 @@ public class FluyerActivity extends NativeActivity {
     android:versionCode="1"
     android:versionName="{version}">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />

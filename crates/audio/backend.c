@@ -215,3 +215,42 @@ void au_quit(void) {
   }
   ma_mutex_uninit(&g_lock);
 }
+
+/* Raw native-rate decoder for external outputs (e.g. Android USB DAC). */
+void *au_dec_open(const char *path, ma_uint32 *out_rate, ma_uint32 *out_ch, double *out_len) {
+  ma_decoder *d = (ma_decoder *)calloc(1, sizeof(ma_decoder));
+  if (!d) return NULL;
+  ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 2, 0);
+  if (ma_decoder_init_file(path, &cfg, d) != MA_SUCCESS) {
+    free(d);
+    return NULL;
+  }
+  ma_uint64 len = 0;
+  ma_decoder_get_length_in_pcm_frames(d, &len);
+  *out_rate = d->outputSampleRate;
+  *out_ch = d->outputChannels;
+  *out_len = d->outputSampleRate ? (double)len / (double)d->outputSampleRate : 0.0;
+  return d;
+}
+
+ma_uint64 au_dec_read(void *dec, float *out, ma_uint64 frames) {
+  ma_uint64 got = 0;
+  if (dec) ma_decoder_read_pcm_frames((ma_decoder *)dec, out, frames, &got);
+  return got;
+}
+
+int au_dec_seek(void *dec, double seconds, ma_uint32 rate) {
+  if (!dec || seconds < 0 || rate == 0) return 0;
+  return ma_decoder_seek_to_pcm_frame((ma_decoder *)dec, (ma_uint64)(seconds * (double)rate)) == MA_SUCCESS;
+}
+
+double au_dec_pos(void *dec, ma_uint32 rate) {
+  ma_uint64 cur = 0;
+  if (!dec || rate == 0) return 0.0;
+  ma_decoder_get_cursor_in_pcm_frames((ma_decoder *)dec, &cur);
+  return (double)cur / (double)rate;
+}
+
+void au_dec_close(void *dec) {
+  free_decoder((ma_decoder *)dec);
+}

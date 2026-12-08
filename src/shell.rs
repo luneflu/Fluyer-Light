@@ -418,3 +418,37 @@ pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnFolderPicked(
         *slot = Some(path);
     }
 }
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnUsbDac(
+    env: *const *const *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+    fd: i32,
+    vid: i32,
+    pid: i32,
+    jname: *const std::ffi::c_void,
+) {
+    use std::ffi::{c_char, c_void, CStr};
+    let name = if jname.is_null() {
+        String::new()
+    } else {
+        unsafe {
+            let get_utf: extern "C" fn(*const c_void, *const c_void, *mut u8) -> *const c_char =
+                std::mem::transmute((*env).offset(169).read());
+            let rel_utf: extern "C" fn(*const c_void, *const c_void, *const c_char) =
+                std::mem::transmute((*env).offset(170).read());
+            let ptr = get_utf(env as *const c_void, jname, std::ptr::null_mut());
+            let s = if ptr.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(ptr).to_string_lossy().into_owned()
+            };
+            if !ptr.is_null() {
+                rel_utf(env as *const c_void, jname, ptr);
+            }
+            s
+        }
+    };
+    fluyer_audio::set_usb_dac(fd, vid as u16, pid as u16, &name);
+}

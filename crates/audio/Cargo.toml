@@ -6,3 +6,6 @@ description = "Playback engine for fluyer-light: miniaudio device output + WAV/F
 
 [build-dependencies]
 cc = "1.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+usbdac-core = "0.2"
