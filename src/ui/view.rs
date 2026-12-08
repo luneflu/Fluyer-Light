@@ -405,7 +405,7 @@ fn encode_png(px: &[u32], w: u32, h: u32) -> Option<Vec<u8>> {
         rgba.push((p & 0xFF) as u8);
         rgba.push(((p >> 24) & 0xFF) as u8);
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "android"))]
     {
         extern "C" {
             fn fl_img_encode_png(rgba: *const u8, w: i32, h: i32, out_len: *mut i32) -> *mut u8;
@@ -420,7 +420,7 @@ fn encode_png(px: &[u32], w: u32, h: u32) -> Option<Vec<u8>> {
         unsafe { fl_img_free(ptr) };
         Some(out)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "android")))]
     {
         use image::codecs::png::PngEncoder;
         use image::{ColorType, ImageEncoder};

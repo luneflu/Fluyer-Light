@@ -21,7 +21,7 @@ lofty = "0.22"
 rkyv = "0.8"
 winit = { version = "0.30", features = ["android-native-activity"] }
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(not(any(target_os = "macos", target_os = "android")))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

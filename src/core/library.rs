@@ -463,7 +463,7 @@ fn json_string_field(json: &str, key: &str) -> Option<String> {
     None
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "android"))]
 fn decode_cover(data: &[u8]) -> Option<CoverArt> {
     extern "C" {
         fn fl_img_decode(data: *const u8, len: i32, w: *mut i32, h: *mut i32) -> *mut u8;
@@ -489,7 +489,7 @@ fn decode_cover(data: &[u8]) -> Option<CoverArt> {
     Some(CoverArt { src_w, src_h, src_rgb, cached_size: (0, 0), cached_px: Vec::new() })
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 fn decode_cover(data: &[u8]) -> Option<CoverArt> {
     let img = image::load_from_memory(data).ok()?.to_rgb8();
     let (sw, sh) = (img.width(), img.height());

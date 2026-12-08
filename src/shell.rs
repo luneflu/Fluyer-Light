@@ -341,8 +341,12 @@ pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
     use winit::platform::android::EventLoopBuilderExtAndroid;
     extern "C" {
         fn fl_http_init(vm: *mut std::ffi::c_void);
+        fn fl_img_init(vm: *mut std::ffi::c_void);
     }
-    unsafe { fl_http_init(app.vm_as_ptr()) };
+    unsafe {
+        fl_http_init(app.vm_as_ptr());
+        fl_img_init(app.vm_as_ptr());
+    }
     let _ = ANDROID_APP.set(app.clone());
     let el = EventLoop::builder().with_android_app(app).build().expect("event loop");
     let mut h = Handler { shell: None };
