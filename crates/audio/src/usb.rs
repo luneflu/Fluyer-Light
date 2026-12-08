@@ -9,7 +9,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use usbdac_core::{
-    Dac, DacConfig, DacEvent, DacListener, DeviceInfo, StreamRequest,
+    Dac, DacConfig, DacEvent, DacListener, DeviceInfo, StreamRequest, VolumeControl,
 };
 
 extern "C" {
@@ -38,6 +38,13 @@ static POS_MS: AtomicU64 = AtomicU64::new(0);
 static LEN_MS: AtomicU64 = AtomicU64::new(0);
 static NEXT_PATH: Mutex<Option<String>> = Mutex::new(None);
 static WORKER: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+/// Live stream format (rate, channels) so a same-format track swap can reuse
+/// the open DAC instead of paying another `Dac::open` (descriptor scan + clock).
+static FORMAT: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+/// Decoder handed to the running worker for a same-format track swap.
+static SWITCH: Mutex<Option<(usize, f64)>> = Mutex::new(None);
+static OPEN: AtomicBool = AtomicBool::new(false);
+static VOLUME: Mutex<Option<VolumeControl>> = Mutex::new(None);
 
 struct NoopListener;
 impl DacListener for NoopListener {
@@ -105,6 +112,25 @@ fn stop_worker() {
 }
 
 pub fn play(path: &str) -> bool {
+    // Same format still streaming: swap the decoder in the running worker so the
+    // DAC stays open (a fresh Dac::open costs descriptor scan + clock + volume).
+    if OPEN.load(Ordering::SeqCst) {
+        let cur = FORMAT.lock().ok().and_then(|g| *g);
+        if let (Some((rate, ch)), Ok(c_path)) = (cur, CString::new(path)) {
+            let (mut nr, mut nc, mut nl) = (0u32, 0u32, 0.0f64);
+            let ndec = unsafe { au_dec_open(c_path.as_ptr(), &mut nr, &mut nc, &mut nl) };
+            if !ndec.is_null() && nr == rate && nc == ch {
+                if let Ok(mut g) = SWITCH.lock() {
+                    *g = Some((ndec as usize, nl));
+                }
+                PLAYING.store(true, Ordering::SeqCst);
+                return true;
+            }
+            if !ndec.is_null() {
+                unsafe { au_dec_close(ndec) };
+            }
+        }
+    }
     stop_worker();
     let Some(info) = USB_INFO.lock().ok().and_then(|g| g.clone()) else {
         return false;
@@ -149,6 +175,14 @@ pub fn play(path: &str) -> bool {
         return false;
     };
 
+    if let Ok(mut g) = VOLUME.lock() {
+        *g = dac.volume();
+    }
+    if let Ok(mut g) = FORMAT.lock() {
+        *g = Some((rate, ch));
+    }
+    OPEN.store(true, Ordering::SeqCst);
+
     STOP.store(false, Ordering::SeqCst);
     PLAYING.store(true, Ordering::SeqCst);
     ACTIVE.store(true, Ordering::SeqCst);
@@ -168,6 +202,13 @@ pub fn play(path: &str) -> bool {
         while !STOP.load(Ordering::Relaxed) {
             if !PLAYING.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            if let Some((np, nl)) = SWITCH.lock().ok().and_then(|mut g| g.take()) {
+                unsafe { au_dec_close(dec) };
+                dec = np as *mut c_void;
+                LEN_MS.store((nl * 1000.0) as u64, Ordering::SeqCst);
+                POS_MS.store(0, Ordering::SeqCst);
                 continue;
             }
             let sk = SEEK_MS.swap(-1, Ordering::SeqCst);
@@ -224,6 +265,13 @@ pub fn play(path: &str) -> bool {
         let _ = stream.close();
         let _ = dac.close();
         unsafe { au_dec_close(dec) };
+        OPEN.store(false, Ordering::SeqCst);
+        if let Ok(mut g) = FORMAT.lock() {
+            *g = None;
+        }
+        if let Ok(mut g) = VOLUME.lock() {
+            *g = None;
+        }
     });
 
     if let Ok(mut w) = WORKER.lock() {
@@ -236,6 +284,23 @@ pub fn set_next(path: Option<&str>) {
     if let Ok(mut g) = NEXT_PATH.lock() {
         *g = path.map(str::to_owned);
     }
+}
+
+/// Steps the DAC's own hardware volume by `step` (0.06 of its 0..1 curve each).
+/// False when no DAC volume control is live, so the caller can fall back to the
+/// system mixer.
+pub fn adjust_volume(step: i32) -> bool {
+    let Ok(guard) = VOLUME.lock() else {
+        return false;
+    };
+    let Some(control) = guard.as_ref() else {
+        return false;
+    };
+    let Ok(cur) = control.get() else {
+        return false;
+    };
+    let next = (cur.fraction + 0.06 * step as f64).clamp(0.0, 1.0);
+    control.set_fraction(next).is_ok()
 }
 
 pub fn take_advanced() -> bool {

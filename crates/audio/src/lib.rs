@@ -31,6 +31,12 @@ pub fn set_usb_dac(fd: i32, vid: u16, pid: u16, name: &str) {
     usb::set_usb_dac(fd, vid, pid, name);
 }
 
+/// Steps the DAC's hardware volume; false when no DAC control is live.
+#[cfg(target_os = "android")]
+pub fn set_usb_volume(step: i32) -> bool {
+    usb::adjust_volume(step)
+}
+
 pub fn play(path: &str) -> bool {
     #[cfg(target_os = "android")]
     if usb::has_dac() && usb::play(path) {

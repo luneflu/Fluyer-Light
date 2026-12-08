@@ -460,3 +460,15 @@ pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnUsbDac(
     };
     fluyer_audio::set_usb_dac(fd, vid as u16, pid as u16, &name);
 }
+
+/// Volume keys: step the DAC's own hardware volume while it plays. Returns
+/// false when no DAC control is live so Java can fall back to the system mixer.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeUsbVolume(
+    _env: *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+    step: i32,
+) -> u8 {
+    fluyer_audio::set_usb_volume(step) as u8
+}

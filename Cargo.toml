@@ -33,6 +33,7 @@ cc = "1.4"
 [profile.dev]
 debug = "line-tables-only"
 strip = "debuginfo"
+opt-level = 1
 
 [profile.release]
 lto = "fat"

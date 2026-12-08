@@ -15,6 +15,7 @@ import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.provider.DocumentsContract;
 
 public class FluyerActivity extends NativeActivity {
@@ -27,6 +28,7 @@ public class FluyerActivity extends NativeActivity {
 
     private native void nativeOnFolderPicked(String path);
     private native void nativeOnUsbDac(int fd, int vid, int pid, String name);
+    private native boolean nativeUsbVolume(int step);
 
     private UsbDeviceConnection usbConn;
     private int usbDevId = -1;
@@ -88,6 +90,19 @@ public class FluyerActivity extends NativeActivity {
         }
         String name = dev.getProductName() != null ? dev.getProductName() : "USB DAC";
         nativeOnUsbDac(conn.getFileDescriptor(), dev.getVendorId(), dev.getProductId(), name);
+    }
+
+    // Volume keys drive the DAC's own hardware volume while it is streaming; the
+    // system mixer is not in that path, so the stock behaviour would do nothing.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            int code = event.getKeyCode();
+            if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                if (nativeUsbVolume(code == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1)) return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void closeUsbAudio() {
