@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
+import android.view.WindowInsets;
 import android.provider.DocumentsContract;
 
 public class FluyerActivity extends NativeActivity {
@@ -29,6 +30,7 @@ public class FluyerActivity extends NativeActivity {
     private native void nativeOnFolderPicked(String path);
     private native void nativeOnUsbDac(int fd, int vid, int pid, String name);
     private native boolean nativeUsbVolume(int step);
+    private native void nativeOnInsets(int topPx, int bottomPx);
 
     private UsbDeviceConnection usbConn;
     private int usbDevId = -1;
@@ -105,6 +107,25 @@ public class FluyerActivity extends NativeActivity {
         return super.dispatchKeyEvent(event);
     }
 
+    // Real system-bar heights in physical px: the native side divides by its own
+    // buffer scale (theme SCALE * density), so no hardcoded dp conversion.
+    private void pushInsets() {
+        WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
+        if (wi == null) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.graphics.Insets bars = wi.getInsets(WindowInsets.Type.systemBars());
+            nativeOnInsets(bars.top, bars.bottom);
+        } else {
+            nativeOnInsets(wi.getSystemWindowInsetTop(), wi.getSystemWindowInsetBottom());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        getWindow().getDecorView().post(this::pushInsets);
+    }
+
     private void closeUsbAudio() {
         if (usbConn != null) {
             nativeOnUsbDac(-1, 0, 0, null);
@@ -117,6 +138,7 @@ public class FluyerActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().getDecorView().post(this::pushInsets);
         String perm = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_AUDIO"
             : "android.permission.READ_EXTERNAL_STORAGE";

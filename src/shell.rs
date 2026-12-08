@@ -157,14 +157,9 @@ impl ApplicationHandler for Handler {
         };
 
         let design = presenter.size();
-        let mut app = App::new(design.0, design.1);
+        let app = App::new(design.0, design.1);
         #[cfg(target_os = "macos")]
         app.set_inset(28 / fluyer_pxui::theme::SCALE);
-        #[cfg(target_os = "android")]
-        {
-            app.set_inset(24 / fluyer_pxui::theme::SCALE);
-            app.set_bottom_inset(48 / fluyer_pxui::theme::SCALE);
-        }
         let mut sh = Shell {
             window,
             presenter,
@@ -287,6 +282,16 @@ impl ApplicationHandler for Handler {
             if sh.quit {
                 el.exit();
                 return;
+            }
+            #[cfg(target_os = "android")]
+            if let Some((top_px, bottom_px)) =
+                INSET_PX.lock().ok().and_then(|mut g| g.take())
+            {
+                let top = sh.presenter.px_to_design(top_px as f64) as i32;
+                let bottom = sh.presenter.px_to_design(bottom_px as f64) as i32;
+                sh.app.set_inset(top);
+                sh.app.set_bottom_inset(bottom);
+                sh.present();
             }
             if sh.early_frames > 0 {
                 // Window can come on screen after the first present; repaint a few
@@ -471,4 +476,22 @@ pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeUsbVolume(
     step: i32,
 ) -> u8 {
     fluyer_audio::set_usb_volume(step) as u8
+}
+
+/// Android system-bar heights in physical px, pushed from Java on resume and
+/// applied to the design-px layout by the event loop.
+#[cfg(target_os = "android")]
+static INSET_PX: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnInsets(
+    _env: *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+    top_px: i32,
+    bottom_px: i32,
+) {
+    if let Ok(mut g) = INSET_PX.lock() {
+        *g = Some((top_px.max(0), bottom_px.max(0)));
+    }
 }
