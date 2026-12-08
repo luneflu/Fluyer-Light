@@ -318,19 +318,7 @@ fn fetch_itunes_cover(artist: &str, album: Option<&str>, title: Option<&str>) ->
     ];
     let body = http_get("https://itunes.apple.com/search", &params)?;
     let url = json_string_field(&body, "artworkUrl100")?;
-
-    let cfg = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(6)))
-        .build();
-    let agent: ureq::Agent = cfg.into();
-    agent
-        .get(&url)
-        .header("User-Agent", "fluyer-light/0.1")
-        .call()
-        .ok()?
-        .body_mut()
-        .read_to_vec()
-        .ok()
+    http_get_bytes(&url)
 }
 
 /// Fetch synced LRC lyrics from `lrclib.net` via `ureq`, caching the raw `.lrc`
@@ -374,16 +362,49 @@ pub fn fetch_lrclib(
     Some(parsed)
 }
 
-fn http_get(url: &str, params: &[(&str, String)]) -> Option<String> {
-    let cfg = ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(6)))
-        .build();
-    let agent: ureq::Agent = cfg.into();
-    let mut req = agent.get(url).header("User-Agent", "fluyer-light/0.1");
-    for (k, v) in params {
-        req = req.query(*k, v.as_str());
+fn http_get_bytes(url: &str) -> Option<Vec<u8>> {
+    extern "C" {
+        fn fl_http_get(url: *const std::ffi::c_char, out_len: *mut std::ffi::c_int) -> *mut u8;
+        fn fl_http_free(p: *mut u8);
     }
-    req.call().ok()?.body_mut().read_to_string().ok()
+    let c_url = std::ffi::CString::new(url).ok()?;
+    let mut len: std::ffi::c_int = 0;
+    let ptr = unsafe { fl_http_get(c_url.as_ptr(), &mut len) };
+    if ptr.is_null() || len <= 0 {
+        return None;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len as usize).to_vec() };
+    unsafe { fl_http_free(ptr) };
+    Some(bytes)
+}
+
+fn url_encode(s: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            b' ' => out.push('+'),
+            _ => {
+                let _ = write!(out, "%{b:02X}");
+            }
+        }
+    }
+    out
+}
+
+fn http_get(url: &str, params: &[(&str, String)]) -> Option<String> {
+    let mut full = String::from(url);
+    for (i, (k, v)) in params.iter().enumerate() {
+        full.push(if i == 0 { '?' } else { '&' });
+        full.push_str(&url_encode(k));
+        full.push('=');
+        full.push_str(&url_encode(v));
+    }
+    let bytes = http_get_bytes(&full)?;
+    String::from_utf8(bytes).ok()
 }
 
 /// Extract the first non-null JSON string value for `"key"` without pulling `serde_json`.

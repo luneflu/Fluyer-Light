@@ -20,11 +20,13 @@ fluyer-pxui = { path = "crates/pxui" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 lofty = "0.22"
 rkyv = "0.8"
-ureq = "3"
 winit = { version = "0.30", features = ["android-native-activity"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rfd = "0.15"
+
+[build-dependencies]
+cc = "1.4"
 
 [profile.release]
 lto = "fat"
