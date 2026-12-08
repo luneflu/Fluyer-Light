@@ -44,6 +44,33 @@ impl DacListener for NoopListener {
     fn on_event(&self, _ev: DacEvent) {}
 }
 
+/// Android: libusb's default init enumerates /dev/bus/usb, which SELinux denies
+/// for apps (`avc: denied { read } for name="usb"`). NO_DEVICE_DISCOVERY (2)
+/// makes init skip enumeration so `open_device_with_fd` works. Option must be
+/// passed to `libusb_init_context`; `libusb_set_option(NULL, ..)` inits first
+/// (and enumerates) before applying, which is why it alone did not help.
+#[repr(C)]
+struct InitOption {
+    option: i32,
+    _pad: i32,
+    value: i64,
+}
+
+fn disable_libusb_discovery() {
+    extern "C" {
+        fn libusb_init_context(
+            ctx: *mut *mut std::ffi::c_void,
+            options: *const InitOption,
+            num_options: i32,
+        ) -> i32;
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let opt = InitOption { option: 2, _pad: 0, value: 0 };
+        unsafe { libusb_init_context(std::ptr::null_mut(), &opt, 1) };
+    });
+}
+
 pub fn set_usb_dac(fd: i32, vid: u16, pid: u16, name: &str) {
     if fd < 0 {
         stop_worker();
@@ -97,13 +124,17 @@ pub fn play(path: &str) -> bool {
         product_name: info.name,
         manufacturer_name: None,
         device_name: None,
-        claimed_interfaces: Vec::new(),
+        claimed_interfaces: vec![0, 1],
         configuration_id: None,
         unavailable_feedback_interfaces: Vec::new(),
     };
-    let Ok(dac) = Dac::open(info.fd, dev_info, DacConfig::default()) else {
-        unsafe { au_dec_close(dec) };
-        return false;
+    disable_libusb_discovery();
+    let dac = match Dac::open(info.fd, dev_info, DacConfig::default()) {
+        Ok(d) => d,
+        Err(_) => {
+            unsafe { au_dec_close(dec) };
+            return false;
+        }
     };
 
     let req = StreamRequest::pcm(rate, ch as u16, 24);
@@ -129,7 +160,8 @@ pub fn play(path: &str) -> bool {
     let dec_ptr = dec as usize;
     let handle = thread::spawn(move || {
         let mut dec = dec_ptr as *mut c_void;
-        let mut cur_rate = rate;
+        let cur_rate = rate;
+        let frame_bytes = fmt.subslot_bytes as usize * ch as usize;
         let mut fbuf = vec![0.0f32; 2048 * ch as usize];
         let mut ibuf = vec![0i32; 2048 * ch as usize];
 
@@ -166,9 +198,24 @@ pub fn play(path: &str) -> bool {
             for i in 0..samples {
                 ibuf[i] = (fbuf[i].clamp(-1.0, 1.0) * 2_147_483_647.0) as i32;
             }
-            if stream.write_i32(&ibuf[..samples]).is_err() {
-                PLAYING.store(false, Ordering::SeqCst);
-                break;
+            // Ring is bounded: only push what fits, never drop samples (partial
+            // write_i32 counts leave gaps on the wire -> watery warble).
+            let mut off = 0;
+            while off < samples && !STOP.load(Ordering::Relaxed) {
+                let frames = stream.writable_bytes() / frame_bytes;
+                if frames == 0 {
+                    thread::sleep(Duration::from_millis(2));
+                    continue;
+                }
+                let take = (frames * ch as usize).min(samples - off);
+                match stream.write_i32(&ibuf[off..off + take]) {
+                    Ok(0) => thread::sleep(Duration::from_millis(2)),
+                    Ok(n) => off += n,
+                    Err(_) => {
+                        PLAYING.store(false, Ordering::SeqCst);
+                        return;
+                    }
+                }
             }
             let pos = unsafe { au_dec_pos(dec, cur_rate) };
             POS_MS.store((pos * 1000.0) as u64, Ordering::Relaxed);

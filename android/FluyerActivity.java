@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
@@ -54,6 +55,7 @@ public class FluyerActivity extends NativeActivity {
         return false;
     }
 
+
     private void requestOrOpenUsb(UsbDevice dev) {
         UsbManager mgr = (UsbManager) getSystemService(Context.USB_SERVICE);
         if (mgr == null) return;
@@ -71,9 +73,19 @@ public class FluyerActivity extends NativeActivity {
         if (mgr == null) return;
         closeUsbAudio();
         UsbDeviceConnection conn = mgr.openDevice(dev);
-        if (conn == null) return;
+        if (conn == null) {
+            return;
+        }
         usbConn = conn;
         usbDevId = dev.getDeviceId();
+        // usbdac-core requires the AudioControl (0) and playback AudioStreaming (1)
+        // interfaces to be claimed by the host. UAPP does the same with force=true.
+        for (int i = 0; i < dev.getInterfaceCount(); i++) {
+            UsbInterface iface = dev.getInterface(i);
+            if (iface.getInterfaceClass() != UsbConstants.USB_CLASS_AUDIO) break;
+            conn.claimInterface(iface, true);
+            if (iface.getInterfaceSubclass() == 2) break;
+        }
         String name = dev.getProductName() != null ? dev.getProductName() : "USB DAC";
         nativeOnUsbDac(conn.getFileDescriptor(), dev.getVendorId(), dev.getProductId(), name);
     }
@@ -109,6 +121,7 @@ public class FluyerActivity extends NativeActivity {
             for (UsbDevice d : mgr.getDeviceList().values()) {
                 if (isAudioDac(d)) { requestOrOpenUsb(d); break; }
             }
+        } else {
         }
     }
 
