@@ -8,7 +8,9 @@ cargo build --release
 cargo run -p fluyer-bundle -- macos      # -> target/Fluyer Light.app
 
 cargo build --release --target aarch64-linux-android --lib
-cargo run -p fluyer-bundle -- android    # -> target/fluyer-light.apk
+cargo run -p fluyer-bundle -- android              # arm64 (default) -> target/fluyer-light.apk
+cargo run -p fluyer-bundle -- android x86_64       # x86_64
+cargo run -p fluyer-bundle -- android all          # universal (arm64 + x86_64)
 ```
 
 ## macOS (`macos()`)
@@ -30,8 +32,9 @@ cargo run -p fluyer-bundle -- android    # -> target/fluyer-light.apk
 - The .app is ad-hoc (`flags=0x2(adhoc)`), so each rebuild changes the signature hash: a
   previously granted "Open anyway" may need repeating.
 
-## Android (`android()`)
-- `target/fluyer-light.apk`: `dev.fluyer.light.FluyerActivity` (`NativeActivity` subclass compiled with `javac` + `d8` -> `classes.dex`, `hasCode="true"`), `lib/arm64-v8a/libfluyer_light.so`.
+## Android (`crates/bundle/src/android.rs` + `android/`)
+- `android/FluyerActivity.java` + `android/AndroidManifest.xml` live at workspace root, embedded by `fluyer-bundle`.
+- `target/fluyer-light.apk`: `dev.fluyer.light.FluyerActivity` (`NativeActivity` subclass compiled with `javac` + `d8` -> `classes.dex`, `hasCode="true"`), `lib/<abi>/libfluyer_light.so` (`arm64-v8a`, `x86_64`, or both with `all`).
 - `FluyerActivity` requests `READ_MEDIA_AUDIO` (API 33+) / `READ_EXTERNAL_STORAGE` on launch and opens native `ACTION_OPEN_DOCUMENT_TREE` on folder tap, converting `primary:<sub>` -> `/storage/emulated/0/<sub>` for `std::fs` + `lofty`.
 - Packaged via `aapt2` + `d8` + `zip` + `zipalign` + `apksigner` (auto-generates `~/.android/debug.keystore` if missing).
 - Install: `adb install -r target/fluyer-light.apk`.

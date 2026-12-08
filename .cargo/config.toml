@@ -6,6 +6,11 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [target.aarch64-linux-android]
 linker = "/Users/alvindimas05/Library/Android/sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android26-clang"
 
+[target.x86_64-linux-android]
+linker = "/Users/alvindimas05/Library/Android/sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/x86_64-linux-android26-clang"
+
 [env]
 CC_aarch64_linux_android = "/Users/alvindimas05/Library/Android/sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android26-clang"
 AR_aarch64_linux_android = "/Users/alvindimas05/Library/Android/sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar"
+CC_x86_64_linux_android = "/Users/alvindimas05/Library/Android/sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/x86_64-linux-android26-clang"
+AR_x86_64_linux_android = "/Users/alvindimas05/Library/Android/sdk/ndk/29.0.14206865/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar"
