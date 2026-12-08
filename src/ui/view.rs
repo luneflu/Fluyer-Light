@@ -398,8 +398,6 @@ pub fn export_psp(
 }
 
 fn encode_png(px: &[u32], w: u32, h: u32) -> Option<Vec<u8>> {
-    use image::codecs::png::PngEncoder;
-    use image::{ColorType, ImageEncoder};
     let mut rgba = Vec::with_capacity(px.len() * 4);
     for &p in px {
         rgba.push(((p >> 16) & 0xFF) as u8);
@@ -407,9 +405,29 @@ fn encode_png(px: &[u32], w: u32, h: u32) -> Option<Vec<u8>> {
         rgba.push((p & 0xFF) as u8);
         rgba.push(((p >> 24) & 0xFF) as u8);
     }
-    let mut out = Vec::new();
-    PngEncoder::new(&mut out).write_image(&rgba, w, h, ColorType::Rgba8.into()).ok()?;
-    Some(out)
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn fl_img_encode_png(rgba: *const u8, w: i32, h: i32, out_len: *mut i32) -> *mut u8;
+            fn fl_img_free(p: *mut u8);
+        }
+        let mut len = 0i32;
+        let ptr = unsafe { fl_img_encode_png(rgba.as_ptr(), w as i32, h as i32, &mut len) };
+        if ptr.is_null() || len <= 0 {
+            return None;
+        }
+        let out = unsafe { std::slice::from_raw_parts(ptr, len as usize).to_vec() };
+        unsafe { fl_img_free(ptr) };
+        Some(out)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        use image::codecs::png::PngEncoder;
+        use image::{ColorType, ImageEncoder};
+        let mut out = Vec::new();
+        PngEncoder::new(&mut out).write_image(&rgba, w, h, ColorType::Rgba8.into()).ok()?;
+        Some(out)
+    }
 }
 
 fn b64_encode(data: &[u8]) -> String {

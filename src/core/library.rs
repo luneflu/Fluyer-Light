@@ -196,8 +196,10 @@ pub fn stem(path: &str) -> &str {
 }
 
 pub struct CoverArt {
-    /// Pre-filtered <= 128 px RGB source for fast re-rendering on resize.
-    src: image::RgbImage,
+    /// Pre-filtered <= 128 px RGB source (`w * h * 3`) for fast resize.
+    src_w: u32,
+    src_h: u32,
+    src_rgb: Vec<u8>,
     cached_size: (i32, i32),
     /// Packed `0xFF_RR_GG_BB` pixels at `cached_size` (1:1 design px, zero mixels).
     cached_px: Vec<u32>,
@@ -216,8 +218,17 @@ impl CoverArt {
     ) -> &[u32] {
         let (w, h) = (w.max(1), h.max(1));
         if self.cached_size != (w, h) {
-            self.cached_px =
-                stylize_cover(&self.src, w as u32, h as u32, palette, dither, saturation, contrast);
+            self.cached_px = stylize_cover(
+                self.src_w,
+                self.src_h,
+                &self.src_rgb,
+                w as u32,
+                h as u32,
+                palette,
+                dither,
+                saturation,
+                contrast,
+            );
             self.cached_size = (w, h);
         }
         &self.cached_px
@@ -452,25 +463,81 @@ fn json_string_field(json: &str, key: &str) -> Option<String> {
     None
 }
 
+#[cfg(target_os = "macos")]
+fn decode_cover(data: &[u8]) -> Option<CoverArt> {
+    extern "C" {
+        fn fl_img_decode(data: *const u8, len: i32, w: *mut i32, h: *mut i32) -> *mut u8;
+        fn fl_img_free(p: *mut u8);
+    }
+    let (mut w, mut h) = (0i32, 0i32);
+    let ptr = unsafe { fl_img_decode(data.as_ptr(), data.len() as i32, &mut w, &mut h) };
+    if ptr.is_null() || w <= 0 || h <= 0 {
+        return None;
+    }
+    let rgba = unsafe { std::slice::from_raw_parts(ptr, (w * h * 4) as usize) };
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for px in rgba.chunks_exact(4) {
+        rgb.extend_from_slice(&px[..3]);
+    }
+    unsafe { fl_img_free(ptr) };
+    let (sw, sh) = (w as u32, h as u32);
+    let (src_w, src_h, src_rgb) = if sw.max(sh) > 128 {
+        (128, 128, resize_rgb(sw, sh, &rgb, 128, 128))
+    } else {
+        (sw, sh, rgb)
+    };
+    Some(CoverArt { src_w, src_h, src_rgb, cached_size: (0, 0), cached_px: Vec::new() })
+}
+
+#[cfg(not(target_os = "macos"))]
 fn decode_cover(data: &[u8]) -> Option<CoverArt> {
     let img = image::load_from_memory(data).ok()?.to_rgb8();
     let (sw, sh) = (img.width(), img.height());
     if sw == 0 || sh == 0 {
         return None;
     }
-    // Pre-shrink once with Triangle filter so resize never re-decodes JPEG/PNG.
-    let src = if sw.max(sh) > 128 {
-        image::imageops::resize(&img, 128, 128, image::imageops::FilterType::Triangle)
+    let (src_w, src_h, src_rgb) = if sw.max(sh) > 128 {
+        let r = image::imageops::resize(&img, 128, 128, image::imageops::FilterType::Triangle);
+        (128, 128, r.into_raw())
     } else {
-        img
+        (sw, sh, img.into_raw())
     };
-    Some(CoverArt { src, cached_size: (0, 0), cached_px: Vec::new() })
+    Some(CoverArt { src_w, src_h, src_rgb, cached_size: (0, 0), cached_px: Vec::new() })
 }
 
-/// Triangle downsample -> contrast/saturation boost -> 4x4 Bayer dither
+fn resize_rgb(sw: u32, sh: u32, src: &[u8], dw: u32, dh: u32) -> Vec<u8> {
+    let mut out = vec![0u8; (dw * dh * 3) as usize];
+    for y in 0..dh {
+        let fy = (y as f32 + 0.5) * (sh as f32 / dh as f32) - 0.5;
+        let y0 = (fy.floor() as i32).clamp(0, sh as i32 - 1) as u32;
+        let y1 = (y0 + 1).min(sh - 1);
+        let wy = (fy - y0 as f32).clamp(0.0, 1.0);
+        for x in 0..dw {
+            let fx = (x as f32 + 0.5) * (sw as f32 / dw as f32) - 0.5;
+            let x0 = (fx.floor() as i32).clamp(0, sw as i32 - 1) as u32;
+            let x1 = (x0 + 1).min(sw - 1);
+            let wx = (fx - x0 as f32).clamp(0.0, 1.0);
+            let i00 = ((y0 * sw + x0) * 3) as usize;
+            let i10 = ((y0 * sw + x1) * 3) as usize;
+            let i01 = ((y1 * sw + x0) * 3) as usize;
+            let i11 = ((y1 * sw + x1) * 3) as usize;
+            let dst = ((y * dw + x) * 3) as usize;
+            for c in 0..3 {
+                let top = src[i00 + c] as f32 * (1.0 - wx) + src[i10 + c] as f32 * wx;
+                let bot = src[i01 + c] as f32 * (1.0 - wx) + src[i11 + c] as f32 * wx;
+                out[dst + c] = (top * (1.0 - wy) + bot * wy).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    out
+}
+
+/// Bilinear downsample -> contrast/saturation boost -> 4x4 Bayer dither
 /// snapped to fixed pigment `palette` (weighted perceptual RGB distance).
 fn stylize_cover(
-    src: &image::RgbImage,
+    sw: u32,
+    sh: u32,
+    src: &[u8],
     w: u32,
     h: u32,
     palette: &[[u8; 3]],
@@ -478,8 +545,7 @@ fn stylize_cover(
     saturation: f32,
     contrast: f32,
 ) -> Vec<u32> {
-    let resized = image::imageops::resize(src, w, h, image::imageops::FilterType::Triangle);
-    let raw = resized.as_raw();
+    let raw = resize_rgb(sw, sh, src, w, h);
     let n = (w * h) as usize;
 
     const BAYER: [[f32; 4]; 4] = [
