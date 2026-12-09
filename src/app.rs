@@ -112,6 +112,8 @@ impl App {
     pub fn resize(&mut self, w: i32, h: i32) {
         self.w = w;
         self.h = h;
+        // Responsive glyphs: phones get the denser atlas, desktop the wider one.
+        fluyer_pxui::font::set_narrow(w < fluyer_pxui::font::NARROW_MAX_W);
         self.remap();
     }
 

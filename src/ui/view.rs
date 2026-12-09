@@ -595,7 +595,7 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
         return;
     }
 
-    let line_h = font::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP;
+    let line_h = font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP;
     let timed = details.lyrics.iter().any(|l| l.time.is_some());
     let pos = model.player.progress().0;
     let active_idx = if timed {
@@ -635,7 +635,7 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
 
     let prev = c.clip();
     c.set_clip(right);
-    let cap = font::ink_bounds("H", TEXT_SCALE);
+    let cap = font::lyrics::ink_bounds("H", TEXT_SCALE);
     for (i, (text, active)) in visual.iter().enumerate() {
         let y_box = y_base + i as i32 * line_h - scroll;
         if y_box + line_h <= right.y {
@@ -646,7 +646,7 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
         }
         let ty = y_box + (line_h - cap.h) / 2 - cap.y;
         let fg = if *active { INPUT_BORDER_FOCUS } else { LIST_TEXT };
-        font::draw(c, text, right.x, ty, TEXT_SCALE, fg);
+        font::lyrics::draw(c, text, right.x, ty, TEXT_SCALE, fg);
     }
     c.set_clip(prev);
 }
@@ -659,7 +659,7 @@ fn wrap_text(s: &str, max_w: i32) -> Vec<String> {
     let mut cur = String::new();
     for word in s.split_whitespace() {
         let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
-        if !cur.is_empty() && font::text_width(&cand, TEXT_SCALE) > max_w {
+        if !cur.is_empty() && font::lyrics::text_width(&cand, TEXT_SCALE) > max_w {
             out.push(cur);
             cur = word.to_string();
         } else {
