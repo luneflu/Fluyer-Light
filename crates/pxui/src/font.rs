@@ -19,6 +19,11 @@ pub fn set_narrow(on: bool) {
     NARROW.store(on, Ordering::Relaxed);
 }
 
+/// True when the last `set_narrow` said this screen is narrow (phone).
+pub fn is_narrow() -> bool {
+    NARROW.load(Ordering::Relaxed)
+}
+
 fn glyph(c: char) -> &'static crate::font_atlas::Glyph {
     let idx = (c as u32).wrapping_sub(FIRST as u32) as usize;
     let set = if NARROW.load(Ordering::Relaxed) { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
@@ -136,7 +141,8 @@ pub fn fit_text(text: &str, room: i32, scale: i32) -> String {
     out
 }
 
-/// Dedicated font module for lyrics rendering (uses assets/fonts/m5x7.ttf).
+/// Dedicated font module for lyrics: `m5x7` normally, `m3x6` on narrow screens
+/// (smaller glyphs, same line box).
 pub mod lyrics {
     use super::*;
 
@@ -145,7 +151,12 @@ pub mod lyrics {
 
     fn glyph(c: char) -> &'static crate::font_atlas::Glyph {
         let idx = (c as u32).wrapping_sub(FIRST as u32) as usize;
-        &LYRICS_GLYPHS[idx.min(LYRICS_GLYPHS.len() - 1)]
+        let set = if is_narrow() { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
+        &set[idx.min(set.len() - 1)]
+    }
+
+    fn bitmap() -> &'static [u8] {
+        if is_narrow() { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
     }
 
     pub fn text_width(text: &str, scale: i32) -> i32 {
@@ -184,7 +195,7 @@ pub mod lyrics {
             let (gw, gh) = (g.w as i32, g.h as i32);
             for row in 0..gh {
                 for col in 0..gw {
-                    let bit = LYRICS_BITMAP[(g.off as usize) + (row * gw + col) as usize];
+                    let bit = bitmap()[(g.off as usize) + (row * gw + col) as usize];
                     if bit == 0 {
                         continue;
                     }

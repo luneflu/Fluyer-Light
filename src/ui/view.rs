@@ -500,6 +500,15 @@ pub fn render_progress(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
 
 fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
     let mut panes = [Rect::default(); 2];
+    if font::is_narrow() {
+        // Phone: square art spanning the full width on top, lyrics below it
+        // (the transport bar stays pinned under this whole page).
+        let side = area.w.min(area.h);
+        layout::column(area, &[Track::Fixed(side), Track::Flex(1)], LYRIC_GAP, LYRIC_PADDING, &mut panes);
+        render_cover_pane(ui, model, panes[0], c);
+        render_lyrics_pane(ui, model, panes[1], c);
+        return;
+    }
     layout::row(area, &LYRIC_SPLIT, LYRIC_GAP, LYRIC_PADDING, &mut panes);
     render_cover_pane(ui, model, panes[0], c);
     render_lyrics_pane(ui, model, panes[1], c);
@@ -561,8 +570,13 @@ fn sync_details(ui: &mut Ui, model: &Model) {
 
 fn render_cover_pane(ui: &mut Ui, model: &Model, left: Rect, c: &mut Canvas) {
     sync_details(ui, model);
-    // Left pane: smaller pixelated cover art framed like the Now Playing plate.
-    let side = (left.w.min(left.h) * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0);
+    // Cover art framed like the Now Playing plate: a fraction of the pane on
+    // desktop, the full square (already sized to the width) on phones.
+    let side = if font::is_narrow() {
+        left.w.min(left.h).max(0)
+    } else {
+        (left.w.min(left.h) * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0)
+    };
     let sq = Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side);
     art::draw_flat(c, sq, &PLAYING_RAMP);
     if let Some(cover) = ui.details.as_mut().and_then(|(_, d)| d.cover.as_mut()) {
