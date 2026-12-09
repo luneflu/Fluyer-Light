@@ -149,6 +149,28 @@ public class FluyerActivity extends NativeActivity {
         getWindow().getDecorView().post(this::pushInsets);
     }
 
+    // ---- foreground media service bridge (see FluyerMediaService) -------------
+
+    /** Start/stop the foreground service so playback survives backgrounding. */
+    public void mediaService(boolean on) {
+        Intent i = new Intent(this, FluyerMediaService.class);
+        if (on) {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+            mediaServiceRunning = true;
+        } else {
+            stopService(i);
+            mediaServiceRunning = false;
+        }
+    }
+
+    /** Push the playing track/state to the notification. */
+    public void mediaState(String title, String artist, boolean playing) {
+        if (mediaServiceRunning) FluyerMediaService.state(title, artist, playing);
+    }
+
+    private boolean mediaServiceRunning = false;
+
     private void closeUsbAudio() {
         if (usbConn != null) {
             nativeOnUsbDac(-1, 0, 0, null);
@@ -173,6 +195,10 @@ public class FluyerActivity extends NativeActivity {
             : "android.permission.READ_EXTERNAL_STORAGE";
         if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{perm}, 1);
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
         }
         IntentFilter f = new IntentFilter(ACTION_USB_PERM);
         f.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);

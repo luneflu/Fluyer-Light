@@ -317,6 +317,26 @@ impl ApplicationHandler for Handler {
                     }
                 }
                 HAS_BACK_TARGET.store(sh.app.is_input_focused() || sh.app.lyrics_open(), std::sync::atomic::Ordering::SeqCst);
+
+                // Notification transport buttons -> model actions.
+                match take_media_command() {
+                    Some(MediaCmd::PlayPause) => sh.dispatch(Event::MediaToggle),
+                    Some(MediaCmd::Next) => sh.dispatch(Event::MediaStep(1)),
+                    Some(MediaCmd::Prev) => sh.dispatch(Event::MediaStep(-1)),
+                    Some(MediaCmd::Stop) => sh.app.pause(),
+                    None => {}
+                }
+                // Keep the notification in sync with the playing track.
+                let meta = sh.app.now_playing_meta();
+                match meta {
+                    Some((title, artist)) => android_media_state(Some(MediaState {
+                        title,
+                        artist,
+                        playing: sh.app.playing(),
+                    })),
+                    None => android_media_state(None),
+                }
+                android_media_sync();
             }
             if sh.early_frames > 0 {
                 // Window can come on screen after the first present; repaint a few
@@ -580,6 +600,171 @@ fn android_show_keyboard(show: bool) {
         let mid = get_mid(env as *const c_void, cls, c"showKeyboard".as_ptr(), c"(Z)V".as_ptr());
         if !mid.is_null() {
             call_void(env as *const c_void, act, mid, if show { 1 } else { 0 });
+        }
+    }
+}
+
+// ---- Android foreground media service bridge ------------------------------
+// Playback must outlive the activity, so a foreground service keeps the process
+// alive and posts a MediaStyle notification. Java owns the notification; Rust
+// pushes state and receives the transport buttons as one byte.
+
+/// Notification transport actions, mirrored in FluyerActivity/mediaService.
+#[cfg(target_os = "android")]
+#[derive(Clone, Copy)]
+pub enum MediaCmd {
+    PlayPause = 0,
+    Next = 1,
+    Prev = 2,
+    Stop = 3,
+}
+
+/// Snapshot the service notification shows. `None` fields hide a line.
+#[cfg(target_os = "android")]
+pub struct MediaState {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+}
+
+#[cfg(target_os = "android")]
+static MEDIA_CMD: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+#[cfg(target_os = "android")]
+static MEDIA_DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(target_os = "android")]
+static MEDIA_STATE: std::sync::Mutex<Option<MediaState>> = std::sync::Mutex::new(None);
+
+/// Called from Java when the user taps a notification button.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeMediaCommand(
+    _env: *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+    cmd: i32,
+) {
+    // Picked up by `Handler::about_to_wait`, which already wakes on `TICK`.
+    MEDIA_CMD.store(cmd, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Take a pending notification command, if one arrived.
+#[cfg(target_os = "android")]
+fn take_media_command() -> Option<MediaCmd> {
+    match MEDIA_CMD.swap(-1, std::sync::atomic::Ordering::SeqCst) {
+        0 => Some(MediaCmd::PlayPause),
+        1 => Some(MediaCmd::Next),
+        2 => Some(MediaCmd::Prev),
+        3 => Some(MediaCmd::Stop),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_media_state(state: Option<MediaState>) {
+    let (was_playing, was_key) = MEDIA_STATE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| (s.playing, format!("{}{}", s.title, s.artist))))
+        .unwrap_or((false, String::new()));
+    let playing = state.as_ref().is_some_and(|s| s.playing);
+    let key = state
+        .as_ref()
+        .map(|s| format!("{}{}", s.title, s.artist))
+        .unwrap_or_default();
+    if let Ok(mut g) = MEDIA_STATE.lock() {
+        *g = state;
+    }
+    if key != was_key {
+        MEDIA_DIRTY.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    // Foreground service only while something is actually playing.
+    if playing != was_playing {
+        android_media_service(playing);
+        // The service may not exist yet; republish once it is up.
+        MEDIA_DIRTY.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_media_service(foreground: bool) {
+    use std::ffi::{c_char, c_int, c_uchar, c_void};
+    let Some(app) = ANDROID_APP.get() else { return };
+    unsafe {
+        let vm = app.vm_as_ptr() as *const *const *const c_void;
+        let attach: extern "C" fn(*const c_void, *mut *const *const *const c_void, *const c_void) -> c_int =
+            std::mem::transmute((*vm).offset(4).read());
+        let mut env: *const *const *const c_void = std::ptr::null();
+        if attach(vm as *const c_void, &mut env, std::ptr::null()) != 0 || env.is_null() {
+            return;
+        }
+        let act = app.activity_as_ptr();
+        let get_cls: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute((*env).offset(31).read());
+        let get_mid: extern "C" fn(*const c_void, *const c_void, *const c_char, *const c_char) -> *const c_void =
+            std::mem::transmute((*env).offset(33).read());
+        let call_void: extern "C" fn(*const c_void, *const c_void, *const c_void, c_uchar) =
+            std::mem::transmute((*env).offset(61).read());
+        let cls = get_cls(env as *const c_void, act);
+        if cls.is_null() {
+            return;
+        }
+        let mid = get_mid(env as *const c_void, cls, c"mediaService".as_ptr(), c"(Z)V".as_ptr());
+        if !mid.is_null() {
+            call_void(env as *const c_void, act, mid, if foreground { 1 } else { 0 });
+        }
+    }
+}
+
+/// Push the current track/state to the notification when it changed.
+#[cfg(target_os = "android")]
+fn android_media_sync() {
+    if !MEDIA_DIRTY.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    use std::ffi::{c_char, c_int, c_uchar, c_void, CString};
+    let (title, artist, playing) = {
+        let Ok(g) = MEDIA_STATE.lock() else { return };
+        let Some(s) = g.as_ref() else { return };
+        (s.title.clone(), s.artist.clone(), s.playing)
+    };
+    let Some(app) = ANDROID_APP.get() else { return };
+    let (Ok(jt), Ok(ja)) = (CString::new(title), CString::new(artist)) else { return };
+    unsafe {
+        let vm = app.vm_as_ptr() as *const *const *const c_void;
+        let attach: extern "C" fn(*const c_void, *mut *const *const *const c_void, *const c_void) -> c_int =
+            std::mem::transmute((*vm).offset(4).read());
+        let mut env: *const *const *const c_void = std::ptr::null();
+        if attach(vm as *const c_void, &mut env, std::ptr::null()) != 0 || env.is_null() {
+            return;
+        }
+        let new_utf: extern "C" fn(*const c_void, *const c_char) -> *const c_void =
+            std::mem::transmute((*env).offset(133).read());
+        let call_void: extern "C" fn(
+            *const c_void,
+            *const c_void,
+            *const c_void,
+            *const c_void,
+            *const c_void,
+            c_uchar,
+        ) = std::mem::transmute((*env).offset(61).read());
+        let act = app.activity_as_ptr();
+        let get_cls: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute((*env).offset(31).read());
+        let get_mid: extern "C" fn(*const c_void, *const c_void, *const c_char, *const c_char) -> *const c_void =
+            std::mem::transmute((*env).offset(33).read());
+        let cls = get_cls(env as *const c_void, act);
+        if cls.is_null() {
+            return;
+        }
+        let mid = get_mid(
+            env as *const c_void,
+            cls,
+            c"mediaState".as_ptr(),
+            c"(Ljava/lang/String;Ljava/lang/String;Z)V".as_ptr(),
+        );
+        if !mid.is_null() {
+            let jt = new_utf(env as *const c_void, jt.as_ptr());
+            let ja = new_utf(env as *const c_void, ja.as_ptr());
+            call_void(env as *const c_void, act, mid, jt, ja, if playing { 1 } else { 0 });
         }
     }
 }

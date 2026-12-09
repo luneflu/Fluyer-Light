@@ -6,6 +6,7 @@ use std::process::Command;
 use crate::fail;
 
 const FLUYER_ACTIVITY: &str = include_str!("../../../android/FluyerActivity.java");
+const FLUYER_MEDIA_SERVICE: &str = include_str!("../../../android/FluyerMediaService.java");
 const ANDROID_MANIFEST: &str = include_str!("../../../android/AndroidManifest.xml");
 
 pub fn build(root: &Path, arch: &str, profile: &str) {
@@ -61,6 +62,8 @@ pub fn build(root: &Path, arch: &str, profile: &str) {
 
     let java_src = java_dir.join("FluyerActivity.java");
     fs::write(&java_src, FLUYER_ACTIVITY).expect("FluyerActivity.java");
+    let service_src = java_dir.join("FluyerMediaService.java");
+    fs::write(&service_src, FLUYER_MEDIA_SERVICE).expect("FluyerMediaService.java");
 
     run_cmd(
         Command::new("javac")
@@ -68,7 +71,8 @@ pub fn build(root: &Path, arch: &str, profile: &str) {
             .arg(&android_jar)
             .args(["-d"])
             .arg(&classes_dir)
-            .arg(&java_src),
+            .arg(&java_src)
+            .arg(&service_src),
         "javac",
     );
 

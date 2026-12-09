@@ -35,6 +35,10 @@ pub enum Event {
     // delta (trackpad) rather than wheel lines.
     Wheel { rows: f64, pixels: bool },
     Tick, // main-run-loop timer; app decides whether it needs a repaint
+    /// Android notification transport button: play/pause toggle.
+    MediaToggle,
+    /// Android notification transport button: track step (-1 prev, 1 next).
+    MediaStep(i32),
 }
 
 impl Mods {

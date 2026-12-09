@@ -138,6 +138,26 @@ impl App {
         self.ui.input.is_focused()
     }
 
+    /// (title, artist) of the playing track for the Android notification.
+    pub fn now_playing_meta(&self) -> Option<(String, String)> {
+        let label = self.model.current_label()?;
+        Some(match label.split_once(" - ") {
+            Some((a, t)) => (t.to_string(), a.to_string()),
+            None => (label.to_string(), String::new()),
+        })
+    }
+
+    pub fn playing(&self) -> bool {
+        self.model.player.playing
+    }
+
+    /// Pause playback without touching the selection (notification "stop").
+    pub fn pause(&mut self) {
+        if self.model.player.playing {
+            self.model.update(Action::Toggle);
+        }
+    }
+
     pub fn lyrics_open(&self) -> bool {
         self.ui.lyrics_open
     }
@@ -314,6 +334,8 @@ impl App {
                 }
                 Action::Scroll(whole as i32)
             }
+            Event::MediaToggle => Action::Toggle,
+            Event::MediaStep(d) => Action::Step(d),
             Event::Tick => {
                 // Cursor blink is UI-only: repaint without touching the model.
                 if self.ui.input.tick(0.25) {
