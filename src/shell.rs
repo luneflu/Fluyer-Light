@@ -54,6 +54,8 @@ impl Shell {
     }
 
     fn dispatch(&mut self, ev: Event) {
+        #[cfg(target_os = "android")]
+        let was_focused = self.app.is_input_focused();
         match self.app.handle(ev) {
             Outcome::Quit => self.quit = true,
             Outcome::Redraw => self.present(),
@@ -81,6 +83,13 @@ impl Shell {
                 }
             }
             Outcome::Idle => {}
+        }
+        #[cfg(target_os = "android")]
+        {
+            let is_focused = self.app.is_input_focused();
+            if is_focused != was_focused {
+                android_show_keyboard(is_focused);
+            }
         }
     }
 
@@ -157,7 +166,8 @@ impl ApplicationHandler for Handler {
         };
 
         let design = presenter.size();
-        let app = App::new(design.0, design.1);
+        #[allow(unused_mut)]
+        let mut app = App::new(design.0, design.1);
         #[cfg(target_os = "macos")]
         app.set_inset(28 / fluyer_pxui::theme::SCALE);
         let mut sh = Shell {
@@ -284,14 +294,29 @@ impl ApplicationHandler for Handler {
                 return;
             }
             #[cfg(target_os = "android")]
-            if let Some((top_px, bottom_px)) =
-                INSET_PX.lock().ok().and_then(|mut g| g.take())
             {
-                let top = sh.presenter.px_to_design(top_px as f64) as i32;
-                let bottom = sh.presenter.px_to_design(bottom_px as f64) as i32;
-                sh.app.set_inset(top);
-                sh.app.set_bottom_inset(bottom);
-                sh.present();
+                if let Some((top_px, bottom_px)) =
+                    INSET_PX.lock().ok().and_then(|mut g| g.take())
+                {
+                    let top = sh.presenter.px_to_design(top_px as f64) as i32;
+                    let bottom = sh.presenter.px_to_design(bottom_px as f64) as i32;
+                    sh.app.set_inset(top);
+                    sh.app.set_bottom_inset(bottom);
+                    sh.present();
+                }
+                if KEYBOARD_DISMISSED.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    if sh.app.is_input_focused() {
+                        sh.app.back();
+                        sh.present();
+                    }
+                }
+                if BACK_PRESSED.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    if sh.app.back() {
+                        android_show_keyboard(false);
+                        sh.present();
+                    }
+                }
+                HAS_BACK_TARGET.store(sh.app.is_input_focused() || sh.app.lyrics_open(), std::sync::atomic::Ordering::SeqCst);
             }
             if sh.early_frames > 0 {
                 // Window can come on screen after the first present; repaint a few
@@ -482,6 +507,39 @@ pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeUsbVolume(
 /// applied to the design-px layout by the event loop.
 #[cfg(target_os = "android")]
 static INSET_PX: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+#[cfg(target_os = "android")]
+static BACK_PRESSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(target_os = "android")]
+static KEYBOARD_DISMISSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(target_os = "android")]
+static HAS_BACK_TARGET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnBackPressed(
+    _env: *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+) -> u8 {
+    if HAS_BACK_TARGET.load(std::sync::atomic::Ordering::SeqCst) {
+        BACK_PRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Some(app) = ANDROID_APP.get() {
+            // Wake up native looper so about_to_wait handles it immediately
+            let _ = app;
+        }
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnKeyboardDismissed(
+    _env: *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+) {
+    KEYBOARD_DISMISSED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
 
 #[cfg(target_os = "android")]
 #[no_mangle]
@@ -493,5 +551,35 @@ pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeOnInsets(
 ) {
     if let Ok(mut g) = INSET_PX.lock() {
         *g = Some((top_px.max(0), bottom_px.max(0)));
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_show_keyboard(show: bool) {
+    use std::ffi::{c_char, c_int, c_uchar, c_void};
+    let Some(app) = ANDROID_APP.get() else { return };
+    unsafe {
+        let vm = app.vm_as_ptr() as *const *const *const c_void;
+        let attach: extern "C" fn(*const c_void, *mut *const *const *const c_void, *const c_void) -> c_int =
+            std::mem::transmute((*vm).offset(4).read());
+        let mut env: *const *const *const c_void = std::ptr::null();
+        if attach(vm as *const c_void, &mut env, std::ptr::null()) != 0 || env.is_null() {
+            return;
+        }
+        let act = app.activity_as_ptr();
+        let get_cls: extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute((*env).offset(31).read());
+        let get_mid: extern "C" fn(*const c_void, *const c_void, *const c_char, *const c_char) -> *const c_void =
+            std::mem::transmute((*env).offset(33).read());
+        let call_void: extern "C" fn(*const c_void, *const c_void, *const c_void, c_uchar) =
+            std::mem::transmute((*env).offset(61).read());
+        let cls = get_cls(env as *const c_void, act);
+        if cls.is_null() {
+            return;
+        }
+        let mid = get_mid(env as *const c_void, cls, c"showKeyboard".as_ptr(), c"(Z)V".as_ptr());
+        if !mid.is_null() {
+            call_void(env as *const c_void, act, mid, if show { 1 } else { 0 });
+        }
     }
 }

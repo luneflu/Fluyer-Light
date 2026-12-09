@@ -14,7 +14,8 @@
         <activity
             android:name="dev.fluyer.light.FluyerActivity"
             android:exported="true"
-            android:configChanges="orientation|keyboardHidden|screenSize">
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:windowSoftInputMode="adjustNothing">
             <meta-data android:name="android.app.lib_name" android:value="fluyer_light" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

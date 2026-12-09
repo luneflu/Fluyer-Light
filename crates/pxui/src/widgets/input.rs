@@ -52,6 +52,10 @@ impl Input {
         self.cursor_on = true;
     }
 
+    pub fn is_focused(&self) -> bool {
+        self.focused
+    }
+
     pub fn set_focused(&mut self, on: bool) {
         self.focused = on;
         // Solid on the first frame of focus: the animation must not look delayed.

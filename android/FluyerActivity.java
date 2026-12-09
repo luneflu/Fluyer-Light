@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.WindowInsets;
+import android.view.inputmethod.InputMethodManager;
 import android.provider.DocumentsContract;
 
 public class FluyerActivity extends NativeActivity {
@@ -31,6 +32,8 @@ public class FluyerActivity extends NativeActivity {
     private native void nativeOnUsbDac(int fd, int vid, int pid, String name);
     private native boolean nativeUsbVolume(int step);
     private native void nativeOnInsets(int topPx, int bottomPx);
+    private native void nativeOnKeyboardDismissed();
+    private native boolean nativeOnBackPressed();
 
     private UsbDeviceConnection usbConn;
     private int usbDevId = -1;
@@ -103,18 +106,38 @@ public class FluyerActivity extends NativeActivity {
             if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
                 if (nativeUsbVolume(code == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1)) return true;
             }
+            if (code == KeyEvent.KEYCODE_BACK) {
+                if (nativeOnBackPressed()) return true;
+            }
         }
         return super.dispatchKeyEvent(event);
     }
 
     // Real system-bar heights in physical px: the native side divides by its own
     // buffer scale (theme SCALE * density), so no hardcoded dp conversion.
+    public void showKeyboard(boolean show) {
+        runOnUiThread(() -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            if (show) {
+                imm.showSoftInput(getWindow().getDecorView(), InputMethodManager.SHOW_IMPLICIT);
+            } else {
+                imm.hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+            }
+        });
+    }
+
     private void pushInsets() {
         WindowInsets wi = getWindow().getDecorView().getRootWindowInsets();
         if (wi == null) return;
         if (Build.VERSION.SDK_INT >= 30) {
-            android.graphics.Insets bars = wi.getInsets(WindowInsets.Type.systemBars());
-            nativeOnInsets(bars.top, bars.bottom);
+            boolean imeVisible = wi.isVisible(WindowInsets.Type.ime());
+            if (!imeVisible) {
+                // User dismissed the keyboard with back gesture/down button
+                nativeOnKeyboardDismissed();
+            }
+            android.graphics.Insets insets = wi.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+            nativeOnInsets(insets.top, insets.bottom);
         } else {
             nativeOnInsets(wi.getSystemWindowInsetTop(), wi.getSystemWindowInsetBottom());
         }
@@ -138,6 +161,12 @@ public class FluyerActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+                pushInsets();
+                return insets;
+            });
+        }
         getWindow().getDecorView().post(this::pushInsets);
         String perm = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_AUDIO"

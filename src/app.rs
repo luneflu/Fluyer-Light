@@ -132,6 +132,28 @@ impl App {
         self.inset
     }
 
+    pub fn is_input_focused(&self) -> bool {
+        self.ui.input.is_focused()
+    }
+
+    pub fn lyrics_open(&self) -> bool {
+        self.ui.lyrics_open
+    }
+
+    /// Back action (e.g. Android back key / Esc): unfocus input or close lyrics.
+    /// Returns true if consumed, false if already at top-level UI.
+    pub fn back(&mut self) -> bool {
+        if self.ui.input.is_focused() {
+            self.ui.input.set_focused(false);
+            return true;
+        }
+        if self.ui.lyrics_open {
+            self.ui.lyrics_open = false;
+            return true;
+        }
+        false
+    }
+
     /// Window box, minus top/bottom inset shell strips.
     fn area(&self) -> Rect {
         Rect::new(0, self.inset, self.w, (self.h - self.inset - self.bottom_inset).max(0))
