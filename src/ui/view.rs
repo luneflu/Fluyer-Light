@@ -187,13 +187,13 @@ pub fn build() -> Ui {
     track.fg = ACCENT;
 
     Ui {
-        folder: Button::new(ID_FOLDER, Some(icon(art::icons::FOLDER))),
+        folder: Button::new(ID_FOLDER, Some(icon(art::icons::folder()))),
         input: Input::new(ID_INPUT, "Search..."),
         list,
         track,
-        prev: Button::new(ID_PREV, Some(icon(art::icons::PREV))),
-        play: Button::new(ID_PLAY, Some(icon(art::icons::PLAY))),
-        next: Button::new(ID_NEXT, Some(icon(art::icons::NEXT))),
+        prev: Button::new(ID_PREV, Some(icon(art::icons::prev()))),
+        play: Button::new(ID_PLAY, Some(icon(art::icons::play()))),
+        next: Button::new(ID_NEXT, Some(icon(art::icons::next()))),
         seek: SeekBar { rect: Rect::default(), pos: 0.0, len: 0.0, id: ID_SEEK },
         lyrics_open: false,
         lyrics_scroll: 0,
@@ -243,8 +243,33 @@ pub fn seek_frac(area: Rect, x: i32) -> f64 {
 }
 
 /// Project model into the tree and draw everything.
+/// Keep the icon art in step with the responsive pick (`set_narrow` runs on
+/// every resize, and the sprites are chosen at build time in `Ui::new`).
+fn sync_icons(ui: &mut Ui) {
+    let sprites = [
+        art::icons::folder(),
+        art::icons::prev(),
+        art::icons::play(),
+        art::icons::next(),
+    ];
+    for (img, sprite) in [
+        ui.folder.icon.as_mut(),
+        ui.prev.icon.as_mut(),
+        ui.play.icon.as_mut(),
+        ui.next.icon.as_mut(),
+    ]
+    .into_iter()
+    .zip(sprites)
+    {
+        if let Some(img) = img {
+            img.sprite = sprite;
+        }
+    }
+}
+
 pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx) {
     let r = areas(area);
+    sync_icons(ui);
     c.clear_dither(CANVAS_BACKGROUND, CANVAS_BACKGROUND_BOTTOM, DITHER_SCALE);
 
     if ui.lyrics_open {
@@ -287,7 +312,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
 
     ui.prev.render(c, ctx, r.buttons[0]);
     if let Some(img) = &mut ui.play.icon {
-        img.sprite = if model.player.playing { art::icons::PAUSE } else { art::icons::PLAY };
+        img.sprite = if model.player.playing { art::icons::pause() } else { art::icons::play() };
     }
     ui.play.render(c, ctx, r.buttons[1]);
     ui.next.render(c, ctx, r.buttons[2]);
@@ -383,7 +408,7 @@ pub fn export_psp(
     push_layer!("Button Prev", |c| ui.prev.render(&mut c, &ctx, r.buttons[0]));
     push_layer!("Button Play", |c| {
         if let Some(img) = &mut ui.play.icon {
-            img.sprite = if model.player.playing { art::icons::PAUSE } else { art::icons::PLAY };
+            img.sprite = if model.player.playing { art::icons::pause() } else { art::icons::play() };
         }
         ui.play.render(&mut c, &ctx, r.buttons[1]);
     });
