@@ -170,6 +170,6 @@ pub const LYRIC_GAP: i32 = BAR_GAP * 2;
 /// Clear space between the wrapped lines of one lyric.
 pub const LYRIC_WRAP_GAP: i32 = 6;
 /// Same, on phones where the glyphs are dense.
-pub const LYRIC_WRAP_GAP_TIGHT: i32 = 2;
+pub const LYRIC_WRAP_GAP_TIGHT: i32 = 4;
 /// Extra gap after a whole lyric block, so blocks stay distinct.
 pub const LYRIC_LINE_GAP_WIDE: i32 = 6;
