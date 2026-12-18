@@ -14,7 +14,7 @@ use fluyer_pxui::theme::{
     CANVAS_BACKGROUND_BOTTOM, COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_PALETTE,
     COVER_SATURATION, COVER_SIZE_DEN, COVER_SIZE_NUM, DITHER_SCALE, FOREGROUND, INPUT_BORDER_FOCUS,
     INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP,
-    LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
+    LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP, LYRIC_LINE_GAP_WIDE, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
     TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
@@ -618,7 +618,13 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
         return;
     }
 
-    let line_h = font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP;
+    // Phones keep the tight default; desktop drops the descender slack and
+    // spends it on leading, so lines read wider apart at the same glyph size.
+    let line_h = if font::is_narrow() {
+        font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP
+    } else {
+        (font::lyrics::LINE_HEIGHT - 4) * TEXT_SCALE + LYRIC_LINE_GAP_WIDE
+    };
     let timed = details.lyrics.iter().any(|l| l.time.is_some());
     let pos = model.player.progress().0;
     let active_idx = if timed {
