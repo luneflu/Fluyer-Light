@@ -167,6 +167,9 @@ pub const COVER_SIZE_NUM: i32 = 3;
 pub const COVER_SIZE_DEN: i32 = 4;
 pub const LYRIC_PADDING: i32 = BAR_PADDING;
 pub const LYRIC_GAP: i32 = BAR_GAP * 2;
-/// Extra leading between lyric lines: wider on desktop, tight on phones.
+/// Extra leading on phones, where lines use the full `LINE_HEIGHT` box.
 pub const LYRIC_LINE_GAP: i32 = 1;
+/// Clear space between the wrapped lines of one lyric (desktop only).
+pub const LYRIC_WRAP_GAP: i32 = 6;
+/// Extra gap after a whole lyric block (desktop only).
 pub const LYRIC_LINE_GAP_WIDE: i32 = 4;
