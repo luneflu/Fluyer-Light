@@ -623,13 +623,8 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
     // `wrap_h` is the stride inside one lyric; `line_h` the stride between
     // separate lyrics (an extra paragraph gap on top of the wrap stride).
     let narrow = font::is_narrow();
-    let wrap_h = if narrow {
-        font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP
-    } else {
-        (font::lyrics::LINE_HEIGHT - 4) * TEXT_SCALE + LYRIC_LINE_GAP_WIDE
-    };
-    // Separate lyrics only need a small extra breather on top of that.
-    let line_h = wrap_h + if narrow { 0 } else { LYRIC_LINE_GAP };
+    let wrap_h = font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP;
+    let line_h = wrap_h + if narrow { 0 } else { LYRIC_LINE_GAP_WIDE };
     let timed = details.lyrics.iter().any(|l| l.time.is_some());
     let pos = model.player.progress().0;
     let active_idx = if timed {
