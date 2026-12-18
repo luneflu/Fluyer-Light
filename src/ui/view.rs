@@ -620,11 +620,15 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
 
     // Phones keep the tight default; desktop drops the descender slack and
     // spends it on leading, so lines read wider apart at the same glyph size.
-    let line_h = if font::is_narrow() {
+    // `wrap_h` is the stride inside one lyric; `line_h` the stride between
+    // separate lyrics (an extra paragraph gap on top of the wrap stride).
+    let narrow = font::is_narrow();
+    let wrap_h = if narrow {
         font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP
     } else {
-        (font::lyrics::LINE_HEIGHT - 4) * TEXT_SCALE + LYRIC_LINE_GAP_WIDE
+        (font::lyrics::LINE_HEIGHT - 4) * TEXT_SCALE + LYRIC_LINE_GAP
     };
+    let line_h = wrap_h + if narrow { 0 } else { LYRIC_LINE_GAP_WIDE };
     let timed = details.lyrics.iter().any(|l| l.time.is_some());
     let pos = model.player.progress().0;
     let active_idx = if timed {
@@ -633,31 +637,37 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
         None
     };
 
-    // Build wrapped visual lines: `(text, is_active)`.
-    let mut visual: Vec<(String, bool)> = Vec::new();
-    let mut active_span: Option<(usize, usize)> = None;
+    // Build wrapped visual lines as `(text, is_active, y_offset)`, where the
+    // offset grows by the wrap stride inside a lyric and by the full stride
+    // between lyrics.
+    let mut visual: Vec<(String, bool, i32)> = Vec::new();
+    let mut active_span: Option<(i32, i32)> = None;
+    let mut total_h = 0;
     for (idx, line) in details.lyrics.iter().enumerate() {
+        if idx > 0 {
+            total_h += line_h;
+        }
         let is_active = active_idx == Some(idx);
         let text = if line.text.is_empty() { "..." } else { line.text.as_str() };
-        let wrapped = wrap_text(text, right.w.max(1));
-        let start = visual.len();
-        for w in wrapped {
-            visual.push((w, is_active));
+        let start = total_h;
+        for (n, w) in wrap_text(text, right.w.max(1)).into_iter().enumerate() {
+            if n > 0 {
+                total_h += wrap_h;
+            }
+            visual.push((w, is_active, total_h));
         }
         if is_active {
-            active_span = Some((start, visual.len() - start));
+            active_span = Some((start, total_h - start + wrap_h));
         }
     }
+    total_h += wrap_h;
 
-    let total_h = visual.len() as i32 * line_h;
     let max_scroll = (total_h - right.h).max(0);
-    let narrow = font::is_narrow();
     let (y_base, scroll) = if timed {
-        let (start, count) = active_span.unwrap_or((0, 1));
-        let block_h = (count.max(1) as i32) * line_h;
+        let (start, block_h) = active_span.unwrap_or((0, wrap_h));
         // Phones pin the active block to the top; wide screens center it.
-        let center = if narrow { 0 } else { (right.h - block_h) / 2 };
-        (right.y, start as i32 * line_h - center)
+        let center = if narrow { 0 } else { (right.h - block_h).max(0) / 2 };
+        (right.y, start - center)
     } else if max_scroll == 0 {
         let y = if narrow { right.y } else { right.y + (right.h - total_h) / 2 };
         (y, 0)
@@ -669,15 +679,15 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
     let prev = c.clip();
     c.set_clip(right);
     let cap = font::lyrics::ink_bounds("H", TEXT_SCALE);
-    for (i, (text, active)) in visual.iter().enumerate() {
-        let y_box = y_base + i as i32 * line_h - scroll;
-        if y_box + line_h <= right.y {
+    for (text, active, off) in visual.iter() {
+        let y_box = y_base + *off - scroll;
+        if y_box + wrap_h <= right.y {
             continue;
         }
         if y_box >= right.y + right.h {
             break;
         }
-        let ty = y_box + (line_h - cap.h) / 2 - cap.y;
+        let ty = y_box + (wrap_h - cap.h) / 2 - cap.y;
         let fg = if *active { INPUT_BORDER_FOCUS } else { LIST_TEXT };
         font::lyrics::draw(c, text, right.x, ty, TEXT_SCALE, fg);
     }
