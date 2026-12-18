@@ -538,6 +538,7 @@ void naettClose(naettRes* response) {
 #if defined(__IOS__) || defined (__MACOS__)
 #include <assert.h>
 #include <math.h>
+#include <pthread.h>
 
 #include <objc/NSObjCRuntime.h>
 #include <objc/message.h>
@@ -742,17 +743,23 @@ static void didComplete(id self, SEL _sel, id session, id dataTask, id error) {
     }
 }
 
+static Class TaskDelegateClass = nil;
+
+// Requests run on several threads (lyrics + cover fetch), so the class must be
+// registered exactly once: a second objc_allocateClassPair of the same name
+// returns nil and every following class_addMethod aborts.
+static void createDelegateClass(void) {
+    TaskDelegateClass = objc_allocateClassPair((Class)objc_getClass("NSObject"), "naettTaskDelegate", 0);
+    class_addProtocol(TaskDelegateClass, (Protocol* _Nonnull)objc_getProtocol("NSURLSessionDataDelegate"));
+
+    addMethod(TaskDelegateClass, "URLSession:dataTask:didReceiveData:", didReceiveData, "v@:@@@");
+    addMethod(TaskDelegateClass, "URLSession:task:didCompleteWithError:", didComplete, "v@:@@@");
+    addIvar(TaskDelegateClass, "response", sizeof(void*), "^v");
+}
+
 static id createDelegate(void) {
-    static Class TaskDelegateClass = nil;
-
-    if (!TaskDelegateClass) {
-        TaskDelegateClass = objc_allocateClassPair((Class)objc_getClass("NSObject"), "naettTaskDelegate", 0);
-        class_addProtocol(TaskDelegateClass, (Protocol* _Nonnull)objc_getProtocol("NSURLSessionDataDelegate"));
-
-        addMethod(TaskDelegateClass, "URLSession:dataTask:didReceiveData:", didReceiveData, "v@:@@@");
-        addMethod(TaskDelegateClass, "URLSession:task:didCompleteWithError:", didComplete, "v@:@@@");
-        addIvar(TaskDelegateClass, "response", sizeof(void*), "^v");
-    }
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, createDelegateClass);
 
     id delegate = objc_msgSend_id((id)TaskDelegateClass, sel("alloc"));
     delegate = objc_msgSend_id(delegate, sel("init"));
