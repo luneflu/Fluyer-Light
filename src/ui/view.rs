@@ -10,11 +10,11 @@ use fluyer_pxui::font;
 use fluyer_pxui::gfx::{Canvas, Rect};
 use fluyer_pxui::layout::{self, Track};
 use fluyer_pxui::theme::{
-    ACCENT, ART_SCALE, BAR_GAP, BAR_HEIGHT, BAR_PADDING, CANVAS_BACKGROUND,
+    ACCENT, ART_SCALE, BAR_GAP, BAR_HEIGHT, BAR_HEIGHT_STACKED, BAR_PADDING, CANVAS_BACKGROUND,
     CANVAS_BACKGROUND_BOTTOM, COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_PALETTE,
     COVER_SATURATION, COVER_SIZE_DEN, COVER_SIZE_NUM, DITHER_SCALE, FOREGROUND, INPUT_BORDER_FOCUS,
     INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP,
-    LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP_WIDE, LYRIC_WRAP_GAP, LYRIC_WRAP_GAP_TIGHT, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
+    LIST_TEXT, LYRIC_GAP, NAME_HEIGHT, LYRIC_LINE_GAP_WIDE, LYRIC_WRAP_GAP, LYRIC_WRAP_GAP_TIGHT, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
     TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
@@ -42,13 +42,25 @@ pub const NOW_PLAYING_IDLE: &str = "Nothing playing";
 
 /// Screen = top bar (folder + search), list, control bar pinned to the bottom.
 const SCREEN: [Track; 3] = [Track::Fixed(INPUT_HEIGHT), Track::Flex(1), Track::Fixed(BAR_HEIGHT)];
+const SCREEN_STACKED: [Track; 3] =
+    [Track::Fixed(INPUT_HEIGHT), Track::Flex(1), Track::Fixed(BAR_HEIGHT_STACKED)];
 /// Lyric page = cover+lyrics stage above the same bottom control bar.
 const LYRIC_SCREEN: [Track; 2] = [Track::Flex(1), Track::Fixed(BAR_HEIGHT)];
+const LYRIC_SCREEN_STACKED: [Track; 2] = [Track::Flex(1), Track::Fixed(BAR_HEIGHT_STACKED)];
 const LYRIC_SPLIT: [Track; 2] = [Track::Flex(2), Track::Flex(3)];
 /// Top bar = square folder button on the left, search field takes the rest.
 const TOP: [Track; 2] = [Track::Fixed(TRANSPORT_SIZE), Track::Flex(1)];
-/// Bar = seek strip above the transport row.
+/// Bar = seek strip above the transport row (name on the left of it).
 const BAR: [Track; 2] = [Track::Fixed(SEEK_HEIGHT), Track::Fixed(TRANSPORT_SIZE)];
+/// Stacked bar (phones) = seek, full-width title plate, transport row.
+const BAR_STACKED: [Track; 3] =
+    [Track::Fixed(SEEK_HEIGHT), Track::Fixed(NAME_HEIGHT), Track::Fixed(TRANSPORT_SIZE)];
+/// Stacked transport row = the three buttons, centered.
+const TRANSPORT_STACKED: [Track; 3] = [
+    Track::Fixed(TRANSPORT_SIZE),
+    Track::Fixed(TRANSPORT_SIZE),
+    Track::Fixed(TRANSPORT_SIZE),
+];
 /// Transport row = name takes the slack, three square buttons on the right.
 const TRANSPORT: [Track; 4] = [
     Track::Flex(1),
@@ -75,10 +87,33 @@ struct Rects {
 
 fn areas(area: Rect) -> Rects {
     let mut screen = [Rect::default(); 3];
-    layout::column(area, &SCREEN, 0, 0, &mut screen);
+    let screen_tracks: &[Track] =
+        if font::is_narrow() { &SCREEN_STACKED } else { &SCREEN };
+    layout::column(area, screen_tracks, 0, 0, &mut screen);
 
     let mut top = [Rect::default(); 2];
     layout::row(screen[0], &TOP, INPUT_MARGIN, INPUT_MARGIN, &mut top);
+
+    if font::is_narrow() {
+        // Phone: title plate spans its own row above the buttons, so a long
+        // track name is not squeezed into the button row.
+        let mut bar = [Rect::default(); 3];
+        layout::column(screen[2], &BAR_STACKED, BAR_GAP, BAR_PADDING, &mut bar);
+        let mut row = [Rect::default(); 3];
+        layout::row(bar[2], &TRANSPORT_STACKED, BAR_GAP, 0, &mut row);
+        let shift = (bar[2].w - row[2].w - 2 * BAR_GAP) / 2;
+        for r in &mut row {
+            r.x += shift;
+        }
+        return Rects {
+            folder: top[0],
+            input: top[1],
+            list: screen[1],
+            seek: bar[0],
+            name: bar[1],
+            buttons: row,
+        };
+    }
 
     let mut bar = [Rect::default(); 2];
     layout::column(screen[2], &BAR, BAR_GAP, BAR_PADDING, &mut bar);
@@ -274,7 +309,9 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
 
     if ui.lyrics_open {
         let mut stage = [Rect::default(); 2];
-        layout::column(area, &LYRIC_SCREEN, 0, 0, &mut stage);
+        let lyric_tracks: &[Track] =
+            if font::is_narrow() { &LYRIC_SCREEN_STACKED } else { &LYRIC_SCREEN };
+        layout::column(area, lyric_tracks, 0, 0, &mut stage);
         render_lyrics_page(ui, model, stage[0], c);
     } else {
         ui.folder.render(c, ctx, r.folder);

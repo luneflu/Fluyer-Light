@@ -108,6 +108,16 @@ pub const SEEK_INSET: i32 = 2;
 pub const TRANSPORT_SIZE: i32 = BOX_PX;
 pub const BAR_HEIGHT: i32 =
     BAR_PADDING + SEEK_HEIGHT + BAR_GAP + TRANSPORT_SIZE + BAR_PADDING;
+/// Height of the now-playing title plate when the bar stacks it (phones).
+pub const NAME_HEIGHT: i32 = TRANSPORT_SIZE;
+/// Stacked bar: seek, title plate row, transport row.
+pub const BAR_HEIGHT_STACKED: i32 = BAR_PADDING
+    + SEEK_HEIGHT
+    + BAR_GAP
+    + NAME_HEIGHT
+    + BAR_GAP
+    + TRANSPORT_SIZE
+    + BAR_PADDING;
 
 // ----------------------------------------------------------------------- list
 
