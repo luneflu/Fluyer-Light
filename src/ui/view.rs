@@ -15,7 +15,7 @@ use fluyer_pxui::theme::{
     COVER_SATURATION, COVER_SIZE_DEN, COVER_SIZE_NUM, DITHER_SCALE, FOREGROUND, INPUT_BORDER_FOCUS,
     INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP,
     LIST_TEXT, LYRIC_GAP, NAME_HEIGHT, LYRIC_LINE_GAP_WIDE, LYRIC_WRAP_GAP, LYRIC_WRAP_GAP_TIGHT, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
-    TRANSPORT_SIZE,
+    TRANSPORT_SIZE, TRANSPORT_SIZE_NARROW,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
 use fluyer_pxui::widgets::art;
@@ -50,16 +50,20 @@ const LYRIC_SCREEN_STACKED: [Track; 2] = [Track::Flex(1), Track::Fixed(BAR_HEIGH
 const LYRIC_SPLIT: [Track; 2] = [Track::Flex(2), Track::Flex(3)];
 /// Top bar = square folder button on the left, search field takes the rest.
 const TOP: [Track; 2] = [Track::Fixed(TRANSPORT_SIZE), Track::Flex(1)];
+const TOP_NARROW: [Track; 2] = [Track::Fixed(TRANSPORT_SIZE_NARROW), Track::Flex(1)];
 /// Bar = seek strip above the transport row (name on the left of it).
 const BAR: [Track; 2] = [Track::Fixed(SEEK_HEIGHT), Track::Fixed(TRANSPORT_SIZE)];
 /// Stacked bar (phones) = seek, full-width title plate, transport row.
-const BAR_STACKED: [Track; 3] =
-    [Track::Fixed(SEEK_HEIGHT), Track::Fixed(NAME_HEIGHT), Track::Fixed(TRANSPORT_SIZE)];
+const BAR_STACKED: [Track; 3] = [
+    Track::Fixed(SEEK_HEIGHT),
+    Track::Fixed(NAME_HEIGHT),
+    Track::Fixed(TRANSPORT_SIZE_NARROW),
+];
 /// Stacked transport row = the three buttons, centered.
 const TRANSPORT_STACKED: [Track; 3] = [
-    Track::Fixed(TRANSPORT_SIZE),
-    Track::Fixed(TRANSPORT_SIZE),
-    Track::Fixed(TRANSPORT_SIZE),
+    Track::Fixed(TRANSPORT_SIZE_NARROW),
+    Track::Fixed(TRANSPORT_SIZE_NARROW),
+    Track::Fixed(TRANSPORT_SIZE_NARROW),
 ];
 /// Transport row = name takes the slack, three square buttons on the right.
 const TRANSPORT: [Track; 4] = [
@@ -92,7 +96,8 @@ fn areas(area: Rect) -> Rects {
     layout::column(area, screen_tracks, 0, 0, &mut screen);
 
     let mut top = [Rect::default(); 2];
-    layout::row(screen[0], &TOP, INPUT_MARGIN, INPUT_MARGIN, &mut top);
+    let top_tracks: &[Track] = if font::is_narrow() { &TOP_NARROW } else { &TOP };
+    layout::row(screen[0], top_tracks, INPUT_MARGIN, INPUT_MARGIN, &mut top);
 
     if font::is_narrow() {
         // Phone: title plate spans its own row above the buttons, so a long
@@ -222,13 +227,13 @@ pub fn build() -> Ui {
     track.fg = ACCENT;
 
     Ui {
-        folder: Button::new(ID_FOLDER, Some(icon(art::icons::folder()))),
+        folder: Button::new(ID_FOLDER, Some(icon(art::icons::FOLDER))),
         input: Input::new(ID_INPUT, "Search..."),
         list,
         track,
-        prev: Button::new(ID_PREV, Some(icon(art::icons::prev()))),
-        play: Button::new(ID_PLAY, Some(icon(art::icons::play()))),
-        next: Button::new(ID_NEXT, Some(icon(art::icons::next()))),
+        prev: Button::new(ID_PREV, Some(icon(art::icons::PREV))),
+        play: Button::new(ID_PLAY, Some(icon(art::icons::PLAY))),
+        next: Button::new(ID_NEXT, Some(icon(art::icons::NEXT))),
         seek: SeekBar { rect: Rect::default(), pos: 0.0, len: 0.0, id: ID_SEEK },
         lyrics_open: false,
         lyrics_scroll: 0,
@@ -278,33 +283,8 @@ pub fn seek_frac(area: Rect, x: i32) -> f64 {
 }
 
 /// Project model into the tree and draw everything.
-/// Keep the icon art in step with the responsive pick (`set_narrow` runs on
-/// every resize, and the sprites are chosen at build time in `Ui::new`).
-fn sync_icons(ui: &mut Ui) {
-    let sprites = [
-        art::icons::folder(),
-        art::icons::prev(),
-        art::icons::play(),
-        art::icons::next(),
-    ];
-    for (img, sprite) in [
-        ui.folder.icon.as_mut(),
-        ui.prev.icon.as_mut(),
-        ui.play.icon.as_mut(),
-        ui.next.icon.as_mut(),
-    ]
-    .into_iter()
-    .zip(sprites)
-    {
-        if let Some(img) = img {
-            img.sprite = sprite;
-        }
-    }
-}
-
 pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx) {
     let r = areas(area);
-    sync_icons(ui);
     c.clear_dither(CANVAS_BACKGROUND, CANVAS_BACKGROUND_BOTTOM, DITHER_SCALE);
 
     if ui.lyrics_open {
@@ -349,7 +329,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
 
     ui.prev.render(c, ctx, r.buttons[0]);
     if let Some(img) = &mut ui.play.icon {
-        img.sprite = if model.player.playing { art::icons::pause() } else { art::icons::play() };
+        img.sprite = if model.player.playing { art::icons::PAUSE } else { art::icons::PLAY };
     }
     ui.play.render(c, ctx, r.buttons[1]);
     ui.next.render(c, ctx, r.buttons[2]);
@@ -445,7 +425,7 @@ pub fn export_psp(
     push_layer!("Button Prev", |c| ui.prev.render(&mut c, &ctx, r.buttons[0]));
     push_layer!("Button Play", |c| {
         if let Some(img) = &mut ui.play.icon {
-            img.sprite = if model.player.playing { art::icons::pause() } else { art::icons::play() };
+            img.sprite = if model.player.playing { art::icons::PAUSE } else { art::icons::PLAY };
         }
         ui.play.render(&mut c, &ctx, r.buttons[1]);
     });
