@@ -636,11 +636,15 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
 
     let total_h = visual.len() as i32 * line_h;
     let max_scroll = (total_h - right.h).max(0);
+    let narrow = font::is_narrow();
     let (y_base, scroll) = if timed {
         let (start, count) = active_span.unwrap_or((0, 1));
         let block_h = (count.max(1) as i32) * line_h;
-        (right.y, start as i32 * line_h - (right.h - block_h) / 2)
-    } else if max_scroll == 0 {
+        // Phones pin the active block to the top so the reading position is
+        // stable under the cover art; wide screens center it.
+        let center = if narrow { 0 } else { (right.h - block_h) / 2 };
+        (right.y, start as i32 * line_h - center)
+    } else if max_scroll == 0 && !narrow {
         (right.y + (right.h - total_h) / 2, 0)
     } else {
         ui.lyrics_scroll = ui.lyrics_scroll.clamp(0, max_scroll);
