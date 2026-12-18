@@ -502,9 +502,12 @@ fn render_lyrics_page(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas) {
     let mut panes = [Rect::default(); 2];
     if font::is_narrow() {
         // Phone: square art spanning the full width on top, lyrics below it
-        // (the transport bar stays pinned under this whole page).
-        let side = area.w.min(area.h);
-        layout::column(area, &[Track::Fixed(side), Track::Flex(1)], LYRIC_GAP, LYRIC_PADDING, &mut panes);
+        // (the transport bar stays pinned under this whole page). The fixed
+        // track is the square's own content width so the plate does not leave
+        // slack above it or a wide gap before the lyrics.
+        let content_w = (area.w - 2 * LYRIC_PADDING).max(0);
+        let side = content_w.min((area.h - 2 * LYRIC_PADDING).max(0));
+        layout::column(area, &[Track::Fixed(side), Track::Flex(1)], BAR_GAP, LYRIC_PADDING, &mut panes);
         render_cover_pane(ui, model, panes[0], c);
         render_lyrics_pane(ui, model, panes[1], c);
         return;
@@ -577,7 +580,13 @@ fn render_cover_pane(ui: &mut Ui, model: &Model, left: Rect, c: &mut Canvas) {
     } else {
         (left.w.min(left.h) * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0)
     };
-    let sq = Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side);
+    // Phones top-align the plate (the pane is already the square); the wide
+    // split centers it in the taller left column.
+    let sq = if font::is_narrow() {
+        Rect::new(left.x + (left.w - side) / 2, left.y, side, side)
+    } else {
+        Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side)
+    };
     art::draw_flat(c, sq, &PLAYING_RAMP);
     if let Some(cover) = ui.details.as_mut().and_then(|(_, d)| d.cover.as_mut()) {
         let pad = COVER_INSET;
