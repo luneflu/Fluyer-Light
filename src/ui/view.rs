@@ -577,13 +577,7 @@ fn render_cover_pane(ui: &mut Ui, model: &Model, left: Rect, c: &mut Canvas) {
     } else {
         (left.w.min(left.h) * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0)
     };
-    // Desktop: sit the plate at the top and against the lyrics side so the
-    // leftover pane space does not widen the gap to the lyrics column.
-    let sq = if font::is_narrow() {
-        Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side)
-    } else {
-        Rect::new(left.x + left.w - side, left.y, side, side)
-    };
+    let sq = Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side);
     art::draw_flat(c, sq, &PLAYING_RAMP);
     if let Some(cover) = ui.details.as_mut().and_then(|(_, d)| d.cover.as_mut()) {
         let pad = COVER_INSET;
@@ -642,12 +636,16 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
 
     let total_h = visual.len() as i32 * line_h;
     let max_scroll = (total_h - right.h).max(0);
+    let narrow = font::is_narrow();
     let (y_base, scroll) = if timed {
-        let (start, _count) = active_span.unwrap_or((0, 1));
-        // Active block pinned to the top of the pane on every size.
-        (right.y, start as i32 * line_h)
+        let (start, count) = active_span.unwrap_or((0, 1));
+        let block_h = (count.max(1) as i32) * line_h;
+        // Phones pin the active block to the top; wide screens center it.
+        let center = if narrow { 0 } else { (right.h - block_h) / 2 };
+        (right.y, start as i32 * line_h - center)
     } else if max_scroll == 0 {
-        (right.y, 0)
+        let y = if narrow { right.y } else { right.y + (right.h - total_h) / 2 };
+        (y, 0)
     } else {
         ui.lyrics_scroll = ui.lyrics_scroll.clamp(0, max_scroll);
         (right.y, ui.lyrics_scroll)
