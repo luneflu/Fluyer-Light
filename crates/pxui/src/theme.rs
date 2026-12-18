@@ -167,9 +167,9 @@ pub const COVER_SIZE_NUM: i32 = 3;
 pub const COVER_SIZE_DEN: i32 = 4;
 pub const LYRIC_PADDING: i32 = BAR_PADDING;
 pub const LYRIC_GAP: i32 = BAR_GAP * 2;
-/// Extra leading on phones, where lines use the full `LINE_HEIGHT` box.
-pub const LYRIC_LINE_GAP: i32 = 1;
-/// Clear space between the wrapped lines of one lyric (desktop only).
+/// Clear space between the wrapped lines of one lyric.
 pub const LYRIC_WRAP_GAP: i32 = 6;
-/// Extra gap after a whole lyric block (desktop only).
-pub const LYRIC_LINE_GAP_WIDE: i32 = 4;
+/// Same, on phones where the glyphs are dense.
+pub const LYRIC_WRAP_GAP_TIGHT: i32 = 2;
+/// Extra gap after a whole lyric block, so blocks stay distinct.
+pub const LYRIC_LINE_GAP_WIDE: i32 = 6;

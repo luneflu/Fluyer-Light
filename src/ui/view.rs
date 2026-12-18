@@ -14,7 +14,7 @@ use fluyer_pxui::theme::{
     CANVAS_BACKGROUND_BOTTOM, COVER_CONTRAST, COVER_DITHER, COVER_INSET, COVER_PALETTE,
     COVER_SATURATION, COVER_SIZE_DEN, COVER_SIZE_NUM, DITHER_SCALE, FOREGROUND, INPUT_BORDER_FOCUS,
     INPUT_HEIGHT, INPUT_MARGIN, INPUT_PLACEHOLDER, LIST_PADDING_X, LIST_PADDING_Y, LIST_ROW_GAP,
-    LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP, LYRIC_LINE_GAP_WIDE, LYRIC_WRAP_GAP, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
+    LIST_TEXT, LYRIC_GAP, LYRIC_LINE_GAP_WIDE, LYRIC_WRAP_GAP, LYRIC_WRAP_GAP_TIGHT, LYRIC_PADDING, PLAYING_RAMP, SEEK_HEIGHT, TEXT_SCALE,
     TRANSPORT_SIZE,
 };
 use fluyer_pxui::view::{Ctx, Hit, View};
@@ -624,12 +624,8 @@ fn render_lyrics_pane(ui: &mut Ui, model: &Model, right: Rect, c: &mut Canvas) {
     // separate lyrics (an extra paragraph gap on top of the wrap stride).
     let narrow = font::is_narrow();
     let cap = font::lyrics::ink_bounds("H", TEXT_SCALE);
-    let wrap_h = if narrow {
-        font::lyrics::LINE_HEIGHT * TEXT_SCALE + LYRIC_LINE_GAP
-    } else {
-        cap.h + LYRIC_WRAP_GAP
-    };
-    let line_h = wrap_h + if narrow { 0 } else { LYRIC_LINE_GAP_WIDE };
+    let wrap_h = cap.h + if narrow { LYRIC_WRAP_GAP_TIGHT } else { LYRIC_WRAP_GAP };
+    let line_h = wrap_h + LYRIC_LINE_GAP_WIDE;
     let timed = details.lyrics.iter().any(|l| l.time.is_some());
     let pos = model.player.progress().0;
     let active_idx = if timed {
