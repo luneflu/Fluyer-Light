@@ -5,7 +5,10 @@
 
 use crate::font;
 use crate::gfx::{Canvas, Rect};
-use crate::theme::{ACCENT, ACTIVE_RAMP, FOREGROUND, LIST_RAMP, LIST_TEXT, PLAYING_RAMP, TEXT_SCALE};
+use crate::theme::{
+    ACCENT, ACTIVE_RAMP, FOREGROUND, LIST_PADDING_Y_NARROW, LIST_RAMP, LIST_TEXT, PLAYING_RAMP,
+    TEXT_SCALE,
+};
 use crate::view::{Ctx, Hit, View};
 use crate::widgets::art;
 
@@ -17,6 +20,8 @@ pub struct ListView {
     pub pad_x: i32,
     pub pad_y: i32,
     pub gap: i32,
+    /// Phones use `LIST_PADDING_Y_NARROW` for a shorter row.
+    pub narrow: bool,
     pub scroll: i32, // scroll offset in px
     pub selected: Option<usize>,
     /// Row of the track the player is on: reads raised, like the active row.
@@ -31,6 +36,7 @@ impl ListView {
             pad_x,
             pad_y,
             gap,
+            narrow: false,
             scroll: 0,
             selected: None,
             playing: None,
@@ -39,7 +45,8 @@ impl ListView {
 
     /// Fixed row height: one text line + vertical padding.
     pub fn row_h(&self) -> i32 {
-        font::LINE_HEIGHT * TEXT_SCALE + 2 * self.pad_y
+        let pad = if self.narrow { LIST_PADDING_Y_NARROW } else { self.pad_y };
+        font::LINE_HEIGHT * TEXT_SCALE + 2 * pad
     }
 
     pub fn stride(&self) -> i32 {

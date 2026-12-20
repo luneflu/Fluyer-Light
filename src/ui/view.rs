@@ -306,6 +306,7 @@ pub fn render(ui: &mut Ui, model: &Model, area: Rect, c: &mut Canvas, ctx: &Ctx)
             let msg = if model.query().is_empty() { "No tracks" } else { "No matching tracks" };
             draw_center_status(c, r.list, msg);
         } else {
+            ui.list.narrow = font::is_narrow();
             ui.list.count = model.view.len();
             ui.list.scroll = model.offset;
             ui.list.selected = model.selected;
@@ -401,7 +402,8 @@ pub fn export_psp(
                 let msg = if model.query().is_empty() { "No tracks" } else { "No matching tracks" };
                 draw_center_status(&mut c, r.list, msg);
             } else {
-                ui.list.count = model.view.len();
+                ui.list.narrow = font::is_narrow();
+            ui.list.count = model.view.len();
                 ui.list.scroll = model.offset;
                 ui.list.selected = model.selected;
                 ui.list.playing = model.playing_view();
