@@ -619,15 +619,17 @@ fn sync_details(ui: &mut Ui, model: &Model) {
 fn render_cover_pane(ui: &mut Ui, model: &Model, left: Rect, c: &mut Canvas) {
     sync_details(ui, model);
     // Cover art framed like the Now Playing plate: a fraction of the pane on
-    // desktop, the full square (already sized to the width) on phones.
-    let side = if font::is_narrow() {
-        left.w.min(left.h).max(0)
+    // a tall desktop pane, the full square when the pane is already short
+    // (phones, and landscape phones that fall back to the split layout).
+    let square = left.w.min(left.h).max(0);
+    let short = left.h <= left.w;
+    let side = if font::is_narrow() || short {
+        square
     } else {
-        (left.w.min(left.h) * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0)
+        (square * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0)
     };
-    // Phones top-align the plate (the pane is already the square); the wide
-    // split centers it in the taller left column.
-    let sq = if font::is_narrow() {
+    // Short panes have no slack to center in, so pin the plate to the top.
+    let sq = if font::is_narrow() || short {
         Rect::new(left.x + (left.w - side) / 2, left.y, side, side)
     } else {
         Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side)

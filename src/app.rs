@@ -112,8 +112,11 @@ impl App {
     pub fn resize(&mut self, w: i32, h: i32) {
         self.w = w;
         self.h = h;
-        // Responsive glyphs: phones get the denser atlas, desktop the wider one.
+        // Layout and glyph density use separate breakpoints: phone layout is
+        // narrower than a tablet, but everything under tablet width wants the
+        // denser atlas (so landscape phones included).
         fluyer_pxui::font::set_narrow(w < fluyer_pxui::font::NARROW_MAX_W);
+        fluyer_pxui::font::set_text_small(w < fluyer_pxui::font::TEXT_MAX_W);
         self.remap();
     }
 

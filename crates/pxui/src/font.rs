@@ -9,16 +9,24 @@ use crate::font_atlas::{
 };
 use crate::gfx::{Canvas, Color, Rect};
 
-/// Design-px width below which phone layout kicks in (denser `m3x6` atlas,
-/// smaller plates, stacked control bar). Phones sit well under this, tablets
-/// and desktop well over it.
+/// Design-px width below which phone layout kicks in (smaller plates, stacked
+/// control bar, stacked lyric page). Phones sit under this, tablets over it.
 pub const NARROW_MAX_W: i32 = 160;
 
-/// Wide screens (desktop) use the `m5x7` atlas; phones keep `m3x6`.
+/// Design-px width below which the denser `m3x6` atlas is used instead of
+/// `m5x7`: everything smaller than a tablet, so phone-landscape included.
+pub const TEXT_MAX_W: i32 = 240;
+
 static NARROW: AtomicBool = AtomicBool::new(true);
+static TEXT_SMALL: AtomicBool = AtomicBool::new(true);
 
 pub fn set_narrow(on: bool) {
     NARROW.store(on, Ordering::Relaxed);
+}
+
+/// Text density is a separate, wider breakpoint than layout.
+pub fn set_text_small(on: bool) {
+    TEXT_SMALL.store(on, Ordering::Relaxed);
 }
 
 /// True when the last `set_narrow` said this screen is narrow (phone).
@@ -26,14 +34,19 @@ pub fn is_narrow() -> bool {
     NARROW.load(Ordering::Relaxed)
 }
 
+/// True when glyphs should use the denser `m3x6` atlas (< tablet).
+pub fn is_text_small() -> bool {
+    TEXT_SMALL.load(Ordering::Relaxed)
+}
+
 fn glyph(c: char) -> &'static crate::font_atlas::Glyph {
     let idx = (c as u32).wrapping_sub(FIRST as u32) as usize;
-    let set = if NARROW.load(Ordering::Relaxed) { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
+    let set = if is_text_small() { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
     &set[idx.min(set.len() - 1)]
 }
 
 fn bitmap() -> &'static [u8] {
-    if NARROW.load(Ordering::Relaxed) { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
+    if is_text_small() { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
 }
 
 fn shaded() -> &'static [u32] {
@@ -143,8 +156,8 @@ pub fn fit_text(text: &str, room: i32, scale: i32) -> String {
     out
 }
 
-/// Dedicated font module for lyrics: `m5x7` normally, `m3x6` on narrow screens
-/// (smaller glyphs, same line box).
+/// Dedicated font module for lyrics: `m5x7` normally, `m3x6` below tablet
+/// width (smaller glyphs, same line box).
 pub mod lyrics {
     use super::*;
 
@@ -153,12 +166,12 @@ pub mod lyrics {
 
     fn glyph(c: char) -> &'static crate::font_atlas::Glyph {
         let idx = (c as u32).wrapping_sub(FIRST as u32) as usize;
-        let set = if is_narrow() { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
+        let set = if is_text_small() { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
         &set[idx.min(set.len() - 1)]
     }
 
     fn bitmap() -> &'static [u8] {
-        if is_narrow() { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
+        if is_text_small() { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
     }
 
     pub fn text_width(text: &str, scale: i32) -> i32 {
