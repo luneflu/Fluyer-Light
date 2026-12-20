@@ -33,8 +33,9 @@ cargo run -p fluyer-bundle -- android all          # universal (arm64 + x86_64)
   previously granted "Open anyway" may need repeating.
 
 ## Android (`crates/bundle/src/android.rs` + `android/`)
-- `android/FluyerActivity.java` + `android/AndroidManifest.xml` live at workspace root, embedded by `fluyer-bundle`.
+- `android/FluyerActivity.java`, `android/FluyerMediaService.java` + `android/AndroidManifest.xml` live at workspace root, embedded by `fluyer-bundle`.
 - `target/fluyer-light.apk`: `dev.fluyer.light.FluyerActivity` (`NativeActivity` subclass compiled with `javac` + `d8` -> `classes.dex`, `hasCode="true"`), `lib/<abi>/libfluyer_light.so` (`arm64-v8a`, `x86_64`, or both with `all`).
 - `FluyerActivity` requests `READ_MEDIA_AUDIO` (API 33+) / `READ_EXTERNAL_STORAGE` on launch and opens native `ACTION_OPEN_DOCUMENT_TREE` on folder tap, converting `primary:<sub>` -> `/storage/emulated/0/<sub>` for `std::fs` + `lofty`.
 - Packaged via `aapt2` + `d8` + `zip` + `zipalign` + `apksigner` (auto-generates `~/.android/debug.keystore` if missing).
 - Install: `adb install -r target/fluyer-light.apk`.
+- `FluyerMediaService` is a `mediaPlayback` foreground service holding a `PARTIAL_WAKE_LOCK` while playback runs (the USB DAC path writes through libusb, not AudioFlinger, so nothing else keeps the CPU alive with the screen off). Rust drives it via `Shell`'s `android_media_service` / `android_media_state` bridge; its MediaStyle buttons come back as `nativeMediaCommand(int)` -> `Event::MediaToggle` / `Event::MediaStep`.

@@ -12,6 +12,7 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 /**
  * Foreground media service: keeps the process (and the Rust audio thread) alive
@@ -44,6 +45,7 @@ public class FluyerMediaService extends Service {
     private static boolean sPlaying = false;
 
     private MediaSession session;
+    private PowerManager.WakeLock wakeLock;
 
     @Override
     public void onCreate() {
@@ -58,6 +60,11 @@ public class FluyerMediaService extends Service {
             @Override public void onStop() { nativeMediaCommand(CMD_STOP); }
         });
         session.setActive(true);
+        // The USB DAC path writes through libusb, not AudioFlinger, so nothing
+        // else keeps the CPU alive once the screen turns off.
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "fluyer-light:playback");
+        wakeLock.setReferenceCounted(false);
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW);
         ch.setShowBadge(false);
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).createNotificationChannel(ch);
@@ -84,6 +91,7 @@ public class FluyerMediaService extends Service {
 
     @Override
     public void onDestroy() {
+        releaseWakeLock();
         if (session != null) {
             session.setActive(false);
             session.release();
@@ -93,6 +101,21 @@ public class FluyerMediaService extends Service {
         super.onDestroy();
     }
 
+    /** Hold the CPU while audio plays so screen-off playback keeps running. */
+    private void acquireWakeLock() {
+        try {
+            if (wakeLock != null && !wakeLock.isHeld()) wakeLock.acquire();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void releaseWakeLock() {
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Enter/leave the foreground, so the process survives backgrounding. */
     public static void foreground(boolean on) {
         FluyerMediaService s = live;
@@ -100,7 +123,9 @@ public class FluyerMediaService extends Service {
         try {
             if (on) {
                 s.startForeground(NOTIFICATION_ID, s.build());
+                s.acquireWakeLock();
             } else {
+                s.releaseWakeLock();
                 s.stopForeground(false);
                 ((NotificationManager) s.getSystemService(Context.NOTIFICATION_SERVICE))
                         .cancel(NOTIFICATION_ID);
