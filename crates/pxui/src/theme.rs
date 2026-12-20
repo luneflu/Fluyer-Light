@@ -127,9 +127,7 @@ pub const BAR_HEIGHT_STACKED: i32 = BAR_PADDING
 /// Row inset from the list edges (left/right).
 pub const LIST_PADDING_X: i32 = 4;
 /// List inset top/bottom; also the row plate's vertical breathing room.
-pub const LIST_PADDING_Y: i32 = 4;
-/// Tighter row padding on phones: more tracks per screen.
-pub const LIST_PADDING_Y_NARROW: i32 = 2;
+pub const LIST_PADDING_Y: i32 = 2;
 /// Between rows.
 pub const LIST_ROW_GAP: i32 = 4;
 
