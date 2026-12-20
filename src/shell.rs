@@ -737,7 +737,7 @@ fn android_media_sync() {
             return;
         }
         let new_utf: extern "C" fn(*const c_void, *const c_char) -> *const c_void =
-            std::mem::transmute((*env).offset(133).read());
+            std::mem::transmute((*env).offset(167).read());
         let call_void: extern "C" fn(
             *const c_void,
             *const c_void,
