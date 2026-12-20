@@ -5,7 +5,7 @@ Default font atlas: `assets/fonts/m3x6.ttf` at size 16, the denser glyphs used
 below `font::TEXT_MAX_W` (240 design px — anything under tablet width, so phone
 landscape included); wider screens use `m5x7`. `App::resize` drives both
 `font::set_text_small` (glyph density) and `font::set_narrow` (layout, breakpoint
-`font::NARROW_MAX_W` = 160), which are deliberately different widths.
+`font::NARROW_MAX_W` = 240), both below tablet width.
 Lyrics font atlas: `assets/fonts/m5x7.ttf` at size 16 (in `pxui::font::lyrics`).
 Sprite per glyph: `sw, sh, soff, pad_l, pad_t`.
 

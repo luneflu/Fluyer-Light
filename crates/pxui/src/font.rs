@@ -9,9 +9,9 @@ use crate::font_atlas::{
 };
 use crate::gfx::{Canvas, Color, Rect};
 
-/// Design-px width below which phone layout kicks in (smaller plates, stacked
-/// control bar, stacked lyric page). Phones sit under this, tablets over it.
-pub const NARROW_MAX_W: i32 = 160;
+/// Design-px width below which the narrow layout kicks in (smaller plates,
+/// stacked control bar, stacked lyric page, tighter rows). Below tablet width.
+pub const NARROW_MAX_W: i32 = 240;
 
 /// Design-px width below which the denser `m3x6` atlas is used instead of
 /// `m5x7`: everything smaller than a tablet, so phone-landscape included.
