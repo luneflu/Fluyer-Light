@@ -628,9 +628,9 @@ fn render_cover_pane(ui: &mut Ui, model: &Model, left: Rect, c: &mut Canvas) {
     } else {
         (square * COVER_SIZE_NUM / COVER_SIZE_DEN).max(0)
     };
-    // Short panes have no slack to center in, so pin the plate to the top.
+    // Short panes pin the plate to the top-left; tall panes center it.
     let sq = if font::is_narrow() || short {
-        Rect::new(left.x + (left.w - side) / 2, left.y, side, side)
+        Rect::new(left.x, left.y, side, side)
     } else {
         Rect::new(left.x + (left.w - side) / 2, left.y + (left.h - side) / 2, side, side)
     };
