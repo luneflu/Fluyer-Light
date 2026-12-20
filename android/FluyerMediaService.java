@@ -80,6 +80,9 @@ public class FluyerMediaService extends Service {
         }
         if (intent != null && ACTION_CMD.equals(intent.getAction())) {
             nativeMediaCommand(intent.getIntExtra(EXTRA_CMD, CMD_PLAY_PAUSE));
+        } else {
+            FluyerActivity a = FluyerActivity.current;
+            if (a != null) a.mediaRepublish();
         }
         return START_STICKY;
     }

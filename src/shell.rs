@@ -642,7 +642,24 @@ pub extern "C" fn Java_dev_fluyer_light_FluyerActivity_nativeMediaCommand(
     _obj: *const std::ffi::c_void,
     cmd: i32,
 ) {
-    // Picked up by `Handler::about_to_wait`, which already wakes on `TICK`.
+    queue_media_command(cmd);
+}
+
+/// The notification lives in `FluyerMediaService`, which declares the native
+/// itself, so JNI needs a symbol named after that class too.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn Java_dev_fluyer_light_FluyerMediaService_nativeMediaCommand(
+    _env: *const std::ffi::c_void,
+    _obj: *const std::ffi::c_void,
+    cmd: i32,
+) {
+    queue_media_command(cmd);
+}
+
+/// Picked up by `Handler::about_to_wait`, which already wakes on `TICK`.
+#[cfg(target_os = "android")]
+fn queue_media_command(cmd: i32) {
     MEDIA_CMD.store(cmd, std::sync::atomic::Ordering::SeqCst);
 }
 

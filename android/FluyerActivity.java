@@ -166,10 +166,26 @@ public class FluyerActivity extends NativeActivity {
 
     /** Push the playing track/state to the notification. */
     public void mediaState(String title, String artist, boolean playing) {
-        if (mediaServiceRunning) FluyerMediaService.state(title, artist, playing);
+        // Keep the latest snapshot: the service may start after Rust already
+        // reported state, so the notification would otherwise stay blank.
+        mediaTitle = title == null ? "" : title;
+        mediaArtist = artist == null ? "" : artist;
+        mediaPlaying = playing;
+        if (mediaServiceRunning) FluyerMediaService.state(mediaTitle, mediaArtist, mediaPlaying);
     }
 
+    /** Re-publish the cached snapshot once the service is up. */
+    public void mediaRepublish() {
+        FluyerMediaService.state(mediaTitle, mediaArtist, mediaPlaying);
+    }
+
+    /** Set while alive so the service can pull the latest snapshot. */
+    static FluyerActivity current;
+
     private boolean mediaServiceRunning = false;
+    private String mediaTitle = "";
+    private String mediaArtist = "";
+    private boolean mediaPlaying = false;
 
     private void closeUsbAudio() {
         if (usbConn != null) {
@@ -183,6 +199,7 @@ public class FluyerActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = this;
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
                 pushInsets();
@@ -219,6 +236,7 @@ public class FluyerActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        if (current == this) current = null;
         try { unregisterReceiver(usbReceiver); } catch (Exception ignored) {}
         closeUsbAudio();
         super.onDestroy();
