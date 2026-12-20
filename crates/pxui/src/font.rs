@@ -1,32 +1,20 @@
-// font: draws baked glyph atlases (src/font_atlas.rs) as integer-scaled pixel rects.
-// Default atlas: assets/fonts/m3x6.ttf.
-// Lyrics atlas: assets/fonts/m5x7.ttf.
+// font: draws the baked glyph atlas (src/font_atlas.rs) as integer-scaled pixel
+// rects. Single atlas: assets/fonts/m3x6.ttf, every size and every surface.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::font_atlas::{
-    DEFAULT_BITMAP, DEFAULT_GLYPHS, DEFAULT_SHADED, FIRST, LYRICS_BITMAP, LYRICS_GLYPHS,
-};
+use crate::font_atlas::{DEFAULT_BITMAP, DEFAULT_GLYPHS, DEFAULT_SHADED, FIRST};
 use crate::gfx::{Canvas, Color, Rect};
 
-/// Design-px width below which the narrow layout kicks in (smaller plates,
-/// stacked control bar, stacked lyric page, tighter rows). Below tablet width.
-pub const NARROW_MAX_W: i32 = 240;
-
-/// Design-px width below which the denser `m3x6` atlas is used instead of
-/// `m5x7`: everything smaller than a tablet, so phone-landscape included.
-pub const TEXT_MAX_W: i32 = 240;
+/// Design-px width below which the phone layout kicks in (smaller plates,
+/// stacked control bar, stacked lyric page, tighter rows). Narrower than a
+/// phone in landscape; tablets and desktop stay wide.
+pub const NARROW_MAX_W: i32 = 160;
 
 static NARROW: AtomicBool = AtomicBool::new(true);
-static TEXT_SMALL: AtomicBool = AtomicBool::new(true);
 
 pub fn set_narrow(on: bool) {
     NARROW.store(on, Ordering::Relaxed);
-}
-
-/// Text density is a separate, wider breakpoint than layout.
-pub fn set_text_small(on: bool) {
-    TEXT_SMALL.store(on, Ordering::Relaxed);
 }
 
 /// True when the last `set_narrow` said this screen is narrow (phone).
@@ -34,23 +22,17 @@ pub fn is_narrow() -> bool {
     NARROW.load(Ordering::Relaxed)
 }
 
-/// True when glyphs should use the denser `m3x6` atlas (< tablet).
-pub fn is_text_small() -> bool {
-    TEXT_SMALL.load(Ordering::Relaxed)
-}
-
 fn glyph(c: char) -> &'static crate::font_atlas::Glyph {
     let idx = (c as u32).wrapping_sub(FIRST as u32) as usize;
-    let set = if is_text_small() { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
-    &set[idx.min(set.len() - 1)]
+    &DEFAULT_GLYPHS[idx.min(DEFAULT_GLYPHS.len() - 1)]
 }
 
 fn bitmap() -> &'static [u8] {
-    if is_text_small() { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
+    &DEFAULT_BITMAP
 }
 
 fn shaded() -> &'static [u32] {
-    if NARROW.load(Ordering::Relaxed) { &DEFAULT_SHADED } else { &crate::font_atlas::LYRICS_SHADED }
+    &DEFAULT_SHADED
 }
 
 pub fn text_width(text: &str, scale: i32) -> i32 {
@@ -156,23 +138,11 @@ pub fn fit_text(text: &str, room: i32, scale: i32) -> String {
     out
 }
 
-/// Dedicated font module for lyrics: `m5x7` normally, `m3x6` below tablet
-/// width (smaller glyphs, same line box).
+/// Delegates to the shared atlas so lyrics and chrome share one face.
 pub mod lyrics {
     use super::*;
 
-    pub const LINE_HEIGHT: i32 =
-        crate::font_atlas::LYRICS_ASCENT + crate::font_atlas::LYRICS_DESCENT;
-
-    fn glyph(c: char) -> &'static crate::font_atlas::Glyph {
-        let idx = (c as u32).wrapping_sub(FIRST as u32) as usize;
-        let set = if is_text_small() { &DEFAULT_GLYPHS[..] } else { &LYRICS_GLYPHS[..] };
-        &set[idx.min(set.len() - 1)]
-    }
-
-    fn bitmap() -> &'static [u8] {
-        if is_text_small() { &DEFAULT_BITMAP } else { &LYRICS_BITMAP }
-    }
+    pub const LINE_HEIGHT: i32 = super::LINE_HEIGHT;
 
     pub fn text_width(text: &str, scale: i32) -> i32 {
         text.chars().map(|c| glyph(c).adv as i32 * scale).sum()
