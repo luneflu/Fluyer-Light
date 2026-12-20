@@ -106,7 +106,10 @@ fn areas(area: Rect) -> Rects {
         layout::column(screen[2], &BAR_STACKED, BAR_GAP, BAR_PADDING, &mut bar);
         let mut row = [Rect::default(); 3];
         layout::row(bar[2], &TRANSPORT_STACKED, BAR_GAP, 0, &mut row);
-        let shift = (bar[2].w - row[2].w - 2 * BAR_GAP) / 2;
+        // Center the three plates: layout fills from the left, so shift them.
+        let n = TRANSPORT_STACKED.len() as i32;
+        let row_w = n * TRANSPORT_SIZE_NARROW + (n - 1) * BAR_GAP;
+        let shift = (bar[2].w - row_w) / 2;
         for r in &mut row {
             r.x += shift;
         }

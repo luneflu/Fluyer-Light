@@ -9,8 +9,10 @@ use crate::font_atlas::{
 };
 use crate::gfx::{Canvas, Color, Rect};
 
-/// Design-px width below which the denser `m5x7` atlas replaces `m3x6`.
-pub const NARROW_MAX_W: i32 = 240;
+/// Design-px width below which phone layout kicks in (denser `m3x6` atlas,
+/// smaller plates, stacked control bar). Phones sit well under this, tablets
+/// and desktop well over it.
+pub const NARROW_MAX_W: i32 = 160;
 
 /// Wide screens (desktop) use the `m5x7` atlas; phones keep `m3x6`.
 static NARROW: AtomicBool = AtomicBool::new(true);
